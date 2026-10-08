@@ -91,6 +91,7 @@ const CHAVE_LOJA_NOME = 'pos_loja_nome';
 const CHAVE_OPERADOR_TOKEN = 'pos_operator_token';
 const CHAVE_OPERADOR = 'pos_operador';
 const CHAVE_CAIXA_ID = 'pos_caixa_id';
+const CHAVE_BLOQUEADO = 'pos_bloqueado';
 
 // localStorage pode não existir (modo privado em alguns browsers) — nunca
 // deixar isso rebentar o ecrã do balcão; sem storage, a app funciona só
@@ -537,11 +538,23 @@ export const getOperadorGuardado = () => {
 export const guardarOperador = (operatorToken, operador) => {
   guardarNaSessao(CHAVE_OPERADOR_TOKEN, operatorToken);
   guardarNaSessao(CHAVE_OPERADOR, JSON.stringify(operador));
+  guardarNaSessao(CHAVE_BLOQUEADO, null);
 };
+
+// **A tela de descanso vive onde vive a sessão.** A sessão sobrevive a um F5
+// de propósito (ver `guardarNaSessao`) — e enquanto a tela só existia na
+// memória do React, um F5 com ela à frente tirava-a e devolvia o POS inteiro
+// em nome de quem lá estava antes, sem cara nem PIN. Sai com a sessão: entrar
+// (`guardarOperador`) e sair (`esquecerOperador`) apagam-na.
+export const estaBloqueado = () => {
+  try { return sessionStorage.getItem(CHAVE_BLOQUEADO) === '1'; } catch (e) { return false; }
+};
+export const marcarBloqueado = () => guardarNaSessao(CHAVE_BLOQUEADO, '1');
 
 export const esquecerOperador = () => {
   guardarNaSessao(CHAVE_OPERADOR_TOKEN, null);
   guardarNaSessao(CHAVE_OPERADOR, null);
+  guardarNaSessao(CHAVE_BLOQUEADO, null);
   // E a cópia antiga também, para o caso de o sair acontecer antes de a
   // leitura ter chegado a mudá-la de sítio: deixá-la para trás fazia a sessão
   // ressuscitar no arranque seguinte, depois de alguém ter saído de propósito.
