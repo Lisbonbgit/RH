@@ -46,8 +46,9 @@ _SEPARADOR_WAYPOINTS = "%7C"
 # As casas com que as coordenadas se guardam (validador_loja).
 _CASAS = 6
 
-# Os limites do mundo, não os de Portugal: um link é só um destino, e quem
-# guarda a loja já exigiu Portugal continental (geo.contem_latitude).
+# Os limites do mundo, não os da área servida: um link é só um destino, e quem
+# guarda a loja já exigiu Portugal continental ou Espanha peninsular
+# (geo.contem_latitude).
 _LAT_MAXIMA = 90
 _LNG_MAXIMA = 180
 

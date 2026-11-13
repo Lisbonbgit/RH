@@ -30,8 +30,8 @@ preenche a loja.
 - localidade: city, ou town, ou village, ou county.
 - lat/lng: sempre `float` (um inteiro do JSON também).
 - Ficam de fora os resultados sem coordenadas, sem rótulo, de outro país ou
-  fora de Portugal continental (a carrinha não serve as ilhas; a loja não se
-  poderia gravar).
+  fora da caixa de Portugal continental e Espanha peninsular (`geo`; a
+  carrinha não serve as ilhas; a loja não se poderia gravar).
 
 Fidelidade ao PHP (conferida no PHP 8.4.26; dossiê §8):
 
@@ -42,7 +42,7 @@ Fidelidade ao PHP (conferida no PHP 8.4.26; dossiê §8):
   passa pelo validador, que apara;
 - o país compara-se com o `strtolower` do PHP, que só mexe no ASCII;
 - uma coordenada só conta se for um número do JSON (nunca um bool, um texto,
-  NaN ou infinito) e estiver na caixa de Portugal continental;
+  NaN ou infinito) e estiver na caixa da área servida (`geo`);
 - um `results` que seja um objeto JSON percorre-se pelos valores (o
   `json_decode(…, true)` do PHP fazia dele um array); uma resposta que não
   seja um objeto não tem resultados.

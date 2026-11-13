@@ -36,7 +36,7 @@ import re
 
 from . import campos_loja, janelas
 from .fases import fase_valida
-from .geo import MENSAGEM_GPS, MENSAGEM_PORTUGAL, contem_latitude, contem_longitude, precisao_aceitavel
+from .geo import MENSAGEM_FORA, MENSAGEM_GPS, contem_latitude, contem_longitude, precisao_aceitavel
 from .numeros import arredondar, e_numero_json
 from .texto import aparar
 
@@ -318,7 +318,7 @@ def _localizacao(campos: dict):
 
 
 def _coordenada(valor, nome: str, dentro):
-    """`(coordenada arredondada às 6 casas, erro)`. Fora de Portugal, o valor arredondado fica nos dados."""
+    """`(coordenada arredondada às 6 casas, erro)`. Fora da área servida, o valor arredondado fica nos dados."""
     if valor is None:
         return None, "Coloque o pino no mapa."
     if not e_numero_json(valor):
@@ -326,7 +326,7 @@ def _coordenada(valor, nome: str, dentro):
 
     arredondada = arredondar(valor, 6)
 
-    return arredondada, (None if dentro(arredondada) else MENSAGEM_PORTUGAL)
+    return arredondada, (None if dentro(arredondada) else MENSAGEM_FORA)
 
 
 def _so_campos(dados: dict) -> dict:

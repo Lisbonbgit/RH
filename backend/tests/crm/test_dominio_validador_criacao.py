@@ -35,7 +35,7 @@ DIAS = "Os dias têm de ser seg, ter, qua, qui, sex, sab ou dom."
 POSTAL = "O código postal tem de ter o formato 0000-000."
 REGIAO = "A região não é válida."
 GPS = "Localização imprecisa — ajuste o pino"
-FORA = "Fora de Portugal"
+FORA = "Fora de Portugal e Espanha"
 FORMATO_HORA = "A hora tem de estar no formato HH:MM."
 ORIGEM_INVALIDA = "A origem das coordenadas não é válida."
 INSTAGRAM = "O Instagram tem de ser um perfil válido (ex.: @purplehouse)."
@@ -252,15 +252,21 @@ CASOS_COORDENADAS = [
     ("latitude verdadeira", {"lat": True}, {"lat": "A latitude tem de ser um número."}),
     ("longitude infinita", {"lng": float("-inf")}, {"lng": "A longitude tem de ser um número."}),
     ("latitude nula", {"lat": None}, {"lat": "Coloque o pino no mapa."}),
-    ("nos limites da caixa (sudoeste)", {"lat": 36.8, "lng": -9.6}, {}),
-    ("nos limites da caixa (nordeste)", {"lat": 42.2, "lng": -6.1}, {}),
-    ("a sul do continente", {"lat": 36.79}, {"lat": FORA}),
-    ("a norte do continente", {"lat": 42.21}, {"lat": FORA}),
+    ("nos limites da caixa (sudoeste)", {"lat": 35.9, "lng": -9.6}, {}),
+    ("nos limites da caixa (nordeste)", {"lat": 43.8, "lng": 3.4}, {}),
+    ("em Espanha (Madrid; desenho de 2026-11-13)", {"lat": 40.4168, "lng": -3.7038}, {}),
+    ("em Espanha (Barcelona)", {"lat": 41.3874, "lng": 2.1686}, {}),
+    ("em Espanha, junto à fronteira (Badajoz)", {"lat": 38.8794, "lng": -6.9707}, {}),
+    ("a sul de Tarifa, no estreito", {"lat": 35.89}, {"lat": FORA}),
+    ("a norte, no mar Cantábrico", {"lat": 43.81}, {"lat": FORA}),
     ("a oeste do continente", {"lng": -9.61}, {"lng": FORA}),
-    ("em Espanha (Madrid)", {"lat": 40.4168, "lng": -3.7038}, {"lng": FORA}),
+    ("a leste de Menorca", {"lng": 3.41}, {"lng": FORA}),
+    ("em Paris", {"lat": 48.8566, "lng": 2.3522}, {"lat": FORA}),
+    ("em Tânger", {"lat": 35.7595, "lng": -5.834}, {"lat": FORA}),
     ("na Madeira (a carrinha não serve as ilhas)", {"lat": 32.65, "lng": -16.9}, {"lat": FORA, "lng": FORA}),
     ("nos Açores", {"lat": 37.74, "lng": -25.67}, {"lng": FORA}),
-    ("em 0,0", {"lat": 0, "lng": 0}, {"lat": FORA, "lng": FORA}),
+    ("nas Canárias", {"lat": 28.1235, "lng": -15.4363}, {"lat": FORA, "lng": FORA}),
+    ("em 0,0 (a longitude 0 cabe na caixa)", {"lat": 0, "lng": 0}, {"lat": FORA}),
     ("origem nula", {"origem_coords": None}, {"origem_coords": "Indique a origem das coordenadas."}),
     ("origem desconhecida", {"origem_coords": "google"}, {"origem_coords": ORIGEM_INVALIDA}),
     ("origem com maiúsculas", {"origem_coords": "GPS"}, {"origem_coords": ORIGEM_INVALIDA}),
@@ -582,11 +588,11 @@ def test_regiao_recusa_o_que_nao_e_um_uuid4_em_texto(regiao_id):
         ),
         ({"lat": 10**400}, {"lat": "A latitude tem de ser um número."}),
         ({"lat": 2**63}, {"lat": FORA}),
-        ({"lat": -0.0, "lng": -0.0}, {"lat": FORA, "lng": FORA}),
-        ({"lat": 42.2000005}, {"lat": FORA}),
+        ({"lat": -0.0, "lng": -0.0}, {"lat": FORA}),
+        ({"lat": 43.8000005}, {"lat": FORA}),
         ({"lng": -9.6000005}, {"lng": FORA}),
-        ({"lat": 36.7999995}, {}),
-        ({"lng": -6.0999995}, {}),
+        ({"lat": 35.8999995}, {}),
+        ({"lng": 3.3999995}, {}),
     ],
     ids=[
         "latitude falsa (em Python seria 0)",
@@ -598,7 +604,7 @@ def test_regiao_recusa_o_que_nao_e_um_uuid4_em_texto(regiao_id):
         "coordenadas vazias",
         "latitude que nem num float cabe (o PHP lia INF)",
         "latitude fora dos 64 bits (o PHP lia um float)",
-        "menos zero",
+        "menos zero (a longitude 0 cabe na caixa)",
         "latitude a norte depois de arredondada",
         "longitude a oeste depois de arredondada",
         "latitude que arredondada para longe do zero fica no limite sul",
@@ -657,7 +663,7 @@ def test_coordenadas_arredondadas_meio_para_longe_do_zero(enviado, guardado):
 
 
 def test_coordenada_fora_de_portugal_fica_nos_dados_arredondada():
-    # Como no PHP: o erro é "Fora de Portugal", mas o valor arredondado fica
+    # Como no PHP: o erro é "Fora de Portugal e Espanha", mas o valor arredondado fica
     # nos dados (que só se usam sem erros).
     dados, erros = criacao(minima({"lat": 32.6500004, "lng": -16.9000006}))
 

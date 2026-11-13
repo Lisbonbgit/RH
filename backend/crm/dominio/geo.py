@@ -1,4 +1,4 @@
-"""Onde fica uma loja: Portugal continental, distâncias e a precisão do GPS.
+"""Onde fica uma loja: Portugal continental e Espanha peninsular, distâncias e a precisão do GPS.
 
 Porta de src/Dominio/Geo/{Portugal,Distancia,PrecisaoGps,Duplicados}.php do
 CRM autónomo (dossiê §5.3–5.5), com o pré-filtro do Mongo para os duplicados
@@ -6,33 +6,38 @@ no lugar da caixa em graus do MariaDB.
 
 Quem chama valida primeiro que a coordenada é um número do JSON ("A latitude
 tem de ser um número.") e arredonda-a às 6 casas com que se guarda; só depois
-pergunta se está em Portugal.
+pergunta se está na área servida.
 """
 import math
 
 from crm.dominio.numeros import arredondar, e_numero_json
 
-# --- Portugal continental ---
-# A carrinha não serve as ilhas (plano §9 do autónomo). É uma caixa aproximada,
-# com os limites incluídos: apanha também um pouco de Espanha junto à
-# fronteira, o que se aceita.
+# --- Portugal continental e Espanha peninsular ---
+# A carrinha não serve as ilhas (plano §9 do autónomo): a Madeira, os Açores,
+# as Canárias e as Baleares orientais ficam de fora. É uma caixa aproximada,
+# por coordenada e com os limites incluídos: apanha também Andorra, Gibraltar,
+# uma faixa do sul de França (Pirenéus, Biarritz, Toulouse) e as Baleares
+# ocidentais, o que se aceita — como até aqui se aceitava um pouco de Espanha
+# junto à fronteira. Até 2026-11-13 era só Portugal continental (36,8–42,2 N,
+# −9,6–−6,1 E); alargou-se a Espanha a pedido do dono (desenho
+# docs/superpowers/specs/2026-11-13-crm-lojas-em-espanha-design.md).
 
-LAT_MINIMA = 36.8
-LAT_MAXIMA = 42.2
+LAT_MINIMA = 35.9
+LAT_MAXIMA = 43.8
 LNG_MINIMA = -9.6
-LNG_MAXIMA = -6.1
+LNG_MAXIMA = 3.4
 
-MENSAGEM_PORTUGAL = "Fora de Portugal"
+MENSAGEM_FORA = "Fora de Portugal e Espanha"
 
 
 def contem_latitude(lat) -> bool:
-    """`36,8 ≤ lat ≤ 42,2`. Um bool, um texto ou um não-finito nunca contam
+    """`35,9 ≤ lat ≤ 43,8`. Um bool, um texto ou um não-finito nunca contam
     (o PHP recebia um `float`; aqui não rebenta com TypeError)."""
     return e_numero_json(lat) and LAT_MINIMA <= lat <= LAT_MAXIMA
 
 
 def contem_longitude(lng) -> bool:
-    """`−9,6 ≤ lng ≤ −6,1`, com as mesmas regras de `contem_latitude`."""
+    """`−9,6 ≤ lng ≤ 3,4`, com as mesmas regras de `contem_latitude`."""
     return e_numero_json(lng) and LNG_MINIMA <= lng <= LNG_MAXIMA
 
 

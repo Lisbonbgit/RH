@@ -247,8 +247,16 @@ def test_o_identificador_do_lugar_aceita_se_com_qualquer_origem_valida(origem, p
     assert (dados["origem_coords"], dados["google_place_id"]) == (origem, PLACE)
 
 
+def test_uma_loja_em_espanha_e_valida():
+    # Desenho de 2026-11-13: Madrid passa a caber na caixa (`geo`).
+    dados, erros = alteracao({**LOCALIZACAO, "lat": 40.4168, "lng": -3.7038})
+
+    assert erros == {}
+    assert (dados["lat"], dados["lng"]) == (40.4168, -3.7038)
+
+
 LOCALIZACOES_INVALIDAS = [
-    ("fora de Portugal", {"lat": 40.4168, "lng": -3.7038}, {"lng": "Fora de Portugal"}),
+    ("fora de Portugal e Espanha (Paris)", {"lat": 48.8566, "lng": 2.3522}, {"lat": "Fora de Portugal e Espanha"}),
     ("latitude nula", {"lat": None}, {"lat": "Coloque o pino no mapa."}),
     ("origem desconhecida", {"origem_coords": "mapa"}, {"origem_coords": ORIGEM_INVALIDA}),
     ("origem google (só estado do seletor; nunca chega à base)",
@@ -352,8 +360,8 @@ def test_a_localizacao_completa_vem_pela_ordem_dos_campos_mesmo_com_o_corpo_ao_c
         ({"lat": True}, {"lat": "A latitude tem de ser um número."}),
         ({"lng": False}, {"lng": "A longitude tem de ser um número."}),
         ({"lat": "38.7075"}, {"lat": "A latitude tem de ser um número."}),
-        ({"lat": 42.1999995}, {}),
-        ({"lat": 42.2000005}, {"lat": "Fora de Portugal"}),
+        ({"lat": 43.7999995}, {}),
+        ({"lat": 43.8000005}, {"lat": "Fora de Portugal e Espanha"}),
         ({"origem_coords": " gps", "precisao_m": 80}, {"origem_coords": ORIGEM_INVALIDA}),
         ({"origem_coords": "", "precisao_m": 80}, {"origem_coords": "Indique a origem das coordenadas."}),
         ({"origem_coords": "gps", "precisao_m": True}, {"precisao_m": GPS}),

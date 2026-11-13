@@ -61,7 +61,7 @@ SIM_OU_NAO = "Escolha sim ou não."
 PONTO = "Escolha a fábrica ou um ponto no mapa."
 LATITUDE = "A latitude tem de ser um número."
 LONGITUDE = "A longitude tem de ser um número."
-PORTUGAL = "Fora de Portugal"
+FORA = "Fora de Portugal e Espanha"
 ORDEM = "A ordem tem de ser uma lista de paragens, sem repetidas."
 NAO_ESTA = "Esta paragem não está na rota."
 PARAGENS = "Indique as alterações de cada paragem."
@@ -461,11 +461,22 @@ def test_o_ponto_arredonda_as_6_casas_meio_para_longe_do_zero(campo):
     assert pares(dados[campo]) == [("lat", 38.722345), ("lng", -9.139301)]
 
 
-def test_o_ponto_ve_portugal_so_depois_de_arredondar():
-    # 42,2000004 e −9,6000004 estão fora da caixa antes de arredondar e no limite depois.
-    dados, erros = alteracao({"versao": 1, "inicio": {"lat": 42.2000004, "lng": -9.6000004}})
+def test_o_ponto_ve_a_caixa_so_depois_de_arredondar():
+    # 43,8000004 e −9,6000004 estão fora da caixa antes de arredondar e no limite depois.
+    dados, erros = alteracao({"versao": 1, "inicio": {"lat": 43.8000004, "lng": -9.6000004}})
     assert erros == {}
-    assert dados["inicio"] == {"lat": 42.2, "lng": -9.6}
+    assert dados["inicio"] == {"lat": 43.8, "lng": -9.6}
+
+
+@pytest.mark.parametrize("campo", ["inicio", "fim"])
+@pytest.mark.parametrize(
+    "ponto", [{"lat": 40.4168, "lng": -3.7038}, {"lat": 41.3874, "lng": 2.1686}], ids=["Madrid", "Barcelona"]
+)
+def test_o_inicio_e_o_fim_podem_ficar_em_espanha(campo, ponto):
+    # Desenho de 2026-11-13: a caixa é a de Portugal continental e Espanha peninsular.
+    dados, erros = alteracao({"versao": 1, campo: ponto})
+    assert erros == {}
+    assert dados[campo] == ponto
 
 
 def test_o_ponto_com_inteiros_fica_em_decimais():
@@ -501,10 +512,10 @@ def test_o_ponto_tem_de_ser_nulo_ou_um_objeto(campo, ponto):
         ({"lat": 38.7, "lng": "-9.1"}, LONGITUDE),
         ({"lat": 38.7}, LONGITUDE),
         ({"lat": "x", "lng": "y"}, LATITUDE),  # a latitude primeiro
-        ({"lat": 40.4168, "lng": -3.7038}, PORTUGAL),  # Madrid
-        ({"lat": 32.65, "lng": -16.91}, PORTUGAL),  # Funchal: a carrinha não serve as ilhas
-        ({"lat": -9.1, "lng": 38.7}, PORTUGAL),  # trocados
-        ({"lat": 42.2000005, "lng": -9.1}, PORTUGAL),  # arredonda para 42.200001
+        ({"lat": 48.8566, "lng": 2.3522}, FORA),  # Paris
+        ({"lat": 32.65, "lng": -16.91}, FORA),  # Funchal: a carrinha não serve as ilhas
+        ({"lat": -9.1, "lng": 38.7}, FORA),  # trocados
+        ({"lat": 43.8000005, "lng": -9.1}, FORA),  # arredonda para 43.800001
     ],
 )
 def test_os_erros_do_ponto(ponto, erro):
@@ -512,8 +523,8 @@ def test_os_erros_do_ponto(ponto, erro):
 
 
 def test_o_inicio_e_o_fim_validam_se_cada_um():
-    _, erros = alteracao({"versao": 1, "fim": "x", "inicio": {"lat": 40.4, "lng": -3.7}})
-    assert pares(erros) == [("inicio", PORTUGAL), ("fim", PONTO)]
+    _, erros = alteracao({"versao": 1, "fim": "x", "inicio": {"lat": 48.9, "lng": 2.4}})
+    assert pares(erros) == [("inicio", FORA), ("fim", PONTO)]
 
 
 # --- alteracao: evitar portagens e estado -----------------------------------
@@ -863,7 +874,7 @@ def test_corpos_ao_acaso_dao_erros_e_nunca_excecoes():
     sorte = random.Random(20261012)
     chaves = [*ORDEM_DA_ALTERACAO, "loja_id", "motivo", "x"]
     mensagens = {
-        VERSAO_OBRIGATORIA, VERSAO_INVALIDA, HORA_VAZIA, HORA_FORMATO, PONTO, LATITUDE, LONGITUDE, PORTUGAL,
+        VERSAO_OBRIGATORIA, VERSAO_INVALIDA, HORA_VAZIA, HORA_FORMATO, PONTO, LATITUDE, LONGITUDE, FORA,
         SIM_OU_NAO, ORDEM, PARAGENS, VAI_SER_RETIRADA, MOTIVO, TEMPO, NAO_CABE, RETIRAR, ESTADO, LOJA,
     }
     for _ in range(3000):

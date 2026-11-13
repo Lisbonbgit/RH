@@ -397,7 +397,7 @@ def test_a_localidade_vem_da_city_town_village_ou_county(alteracoes, esperada):
         {"lon": None},
         {"lat": "38.70921"},
         {"lon": True},
-        # Badajoz fica dentro da caixa de Portugal continental: conta o country_code.
+        # Badajoz fica dentro da caixa: conta o country_code.
         {"country_code": "es", "lat": 38.8794, "lon": -6.9707},
         {"country_code": None},
         {"country_code": 351},
@@ -571,7 +571,7 @@ def test_as_respostas_gravadas_estao_marcadas_para_regravar_e_sem_chave():
         {"lat": 10**400},
         {"lat": [38.70921]},
         {"lat": {"valor": 38.70921}},
-        {"lat": 42.2000001},
+        {"lat": 43.8000001},
         {"lat": 0},
         {"country_code": "pt "},
         {"country_code": "ＰＴ"},
@@ -624,8 +624,8 @@ def test_ignora_tambem_as_armadilhas_do_python(alteracoes):
         ({"postcode": "1100-048 "}, "codigo_postal", None),
         ({"postcode": "1100-048 "}, "codigo_postal", None),
         ({"city": " ", "town": "Sintra"}, "localidade", " "),
-        ({"lat": 42.2, "lon": -6.1}, "lat", 42.2),
-        ({"lat": 36.8, "lon": -9.6}, "lng", -9.6),
+        ({"lat": 43.8, "lon": 3.4}, "lat", 43.8),
+        ({"lat": 35.9, "lon": -9.6}, "lng", -9.6),
     ],
     ids=[
         "country_code com espaços nas pontas",
@@ -642,8 +642,8 @@ def test_ignora_tambem_as_armadilhas_do_python(alteracoes):
         "código postal com espaço sem quebra no fim",
         "código postal com separador de linha no fim",
         "city só com um espaço sem quebra não passa à seguinte",
-        "canto nordeste da caixa de Portugal",
-        "canto sudoeste da caixa de Portugal",
+        "canto nordeste da caixa (Portugal continental e Espanha peninsular)",
+        "canto sudoeste da caixa",
     ],
 )
 def test_os_textos_seguem_o_trim_e_o_strtolower_do_php(alteracoes, campo, esperado):

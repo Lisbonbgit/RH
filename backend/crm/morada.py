@@ -14,8 +14,8 @@ escreve-se à mão).
 
 - `GET /morada/inversa?lat=&lng=` → a morada do ponto, `{rotulo, morada,
   codigo_postal, localidade, lat, lng}`, ou `null` se a Geoapify não tiver
-  uma. O ponto tem de estar em Portugal continental (422), o único sítio
-  onde pode ficar uma loja.
+  uma. O ponto tem de estar em Portugal continental ou Espanha peninsular
+  (422; `dominio/geo.py`), os únicos sítios onde pode ficar uma loja.
 - Sem chave do servidor (o normal em local), ou com a Geoapify em baixo →
   503 `morada_indisponivel`; o pino e o GPS continuam a funcionar. Sem chave
   nem se chama a Geoapify. A ordem é: a guarda de perfil → o pedido (422) →
@@ -43,7 +43,7 @@ from typing import Dict, Optional, Tuple
 from fastapi import APIRouter, Depends
 
 from .auth import ESCRITORIO
-from .dominio.geo import MENSAGEM_PORTUGAL, contem_latitude, contem_longitude
+from .dominio.geo import MENSAGEM_FORA, contem_latitude, contem_longitude
 from .erros import erro, validacao
 from .servicos import geoapify
 
@@ -71,7 +71,7 @@ def numero(valor: Optional[str]) -> Optional[float]:
 
 def ponto_da_inversa(lat: Optional[str], lng: Optional[str]) -> Tuple[Optional[Tuple[float, float]], Dict[str, str]]:
     """`((lat, lng), {})`, ou `(None, erros)` pela ordem lat, lng: cada um tem
-    de ser um número e estar em Portugal continental."""
+    de ser um número e estar na área servida (`geo`)."""
     lat_numero = numero(lat)
     lng_numero = numero(lng)
     erros = {}
@@ -79,12 +79,12 @@ def ponto_da_inversa(lat: Optional[str], lng: Optional[str]) -> Tuple[Optional[T
     if lat_numero is None:
         erros["lat"] = MENSAGEM_LATITUDE
     elif not contem_latitude(lat_numero):
-        erros["lat"] = MENSAGEM_PORTUGAL
+        erros["lat"] = MENSAGEM_FORA
 
     if lng_numero is None:
         erros["lng"] = MENSAGEM_LONGITUDE
     elif not contem_longitude(lng_numero):
-        erros["lng"] = MENSAGEM_PORTUGAL
+        erros["lng"] = MENSAGEM_FORA
 
     if erros:
         return None, erros

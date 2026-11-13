@@ -31,7 +31,7 @@ from crm.dominio import definicoes, janelas, rotas, validador_rota
 from crm.dominio.definicoes import PADROES, alteracao, combinar
 from crm.dominio.geo import contem_latitude, contem_longitude
 
-FORA = "Fora de Portugal"
+FORA = "Fora de Portugal e Espanha"
 LAT = "A latitude tem de ser um número."
 LNG = "A longitude tem de ser um número."
 DESCONHECIDA = "Esta definição não existe."
@@ -339,10 +339,11 @@ def test_a_morada_aceita_255_caracteres():
         (38.7223, -9.1393, "38.722300", "-9.139300"),
         (38.7223456, -9.1393444, "38.722346", "-9.139344"),
         (39, -8, "39.000000", "-8.000000"),
-        (36.8, -9.6, "36.800000", "-9.600000"),
-        (42.2, -6.1, "42.200000", "-6.100000"),
+        (40.4168, -3.7038, "40.416800", "-3.703800"),
+        (35.9, -9.6, "35.900000", "-9.600000"),
+        (43.8, 3.4, "43.800000", "3.400000"),
     ],
-    ids=["Lisboa", "arredondadas", "inteiros", "canto sudoeste (limites incluídos)", "canto nordeste (limites incluídos)"],
+    ids=["Lisboa", "arredondadas", "inteiros", "Madrid (desenho de 2026-11-13)", "canto sudoeste (limites incluídos)", "canto nordeste (limites incluídos)"],
 )
 def test_as_coordenadas_guardam_se_com_seis_casas(lat, lng, lat_guardada, lng_guardada):
     assert pares(alteracao({"fabrica_lat": lat, "fabrica_lng": lng})) == (
@@ -355,10 +356,10 @@ def test_as_coordenadas_guardam_se_com_seis_casas(lat, lng, lat_guardada, lng_gu
     "lat, lng, erro_lat, erro_lng",
     [
         (32.65, -16.9, FORA, FORA),
-        (36.79, -8.0, FORA, None),
-        (42.21, -8.0, FORA, None),
+        (35.89, -8.0, FORA, None),
+        (43.81, -8.0, FORA, None),
         (39.0, -9.61, None, FORA),
-        (39.0, -6.09, None, FORA),
+        (39.89, 4.27, None, FORA),
         ("38.7", "-9.1", LAT, LNG),
         (None, None, LAT, LNG),
         (True, False, LAT, LNG),
@@ -366,10 +367,10 @@ def test_as_coordenadas_guardam_se_com_seis_casas(lat, lng, lat_guardada, lng_gu
     ],
     ids=[
         "Madeira",
-        "a sul do Algarve",
-        "a norte do Minho",
+        "a sul, ao largo de Marrocos",
+        "a norte, no mar Cantábrico",
         "no mar, a oeste",
-        "em Espanha, a leste",
+        "em Menorca, a leste",
         "texto",
         "null",
         "booleano",
@@ -396,7 +397,7 @@ def test_uma_chave_desconhecida_da_erro():
 
 def test_os_erros_vem_pela_ordem_dos_padroes_e_depois_as_chaves_desconhecidas():
     _valores, erros = alteracao(
-        {"raio_km": 5, "fabrica_lng": 0.0, "fabrica_lat": "x", "fabrica_morada": 1, "atualizado_em": "x"}
+        {"raio_km": 5, "fabrica_lng": 9.0, "fabrica_lat": "x", "fabrica_morada": 1, "atualizado_em": "x"}
     )
 
     assert list(erros) == ["fabrica_morada", "fabrica_lat", "fabrica_lng", "raio_km", "atualizado_em"]
@@ -410,10 +411,10 @@ def test_os_erros_vem_pela_ordem_dos_padroes_e_depois_as_chaves_desconhecidas():
     [
         (38.7223445, -8.6110005, ("38.722345", "-8.611001"), []),
         (41.1496005, -9.1393495, ("41.149601", "-9.139350"), []),
-        (42.1999995, -9.5999995, ("42.200000", "-9.600000"), []),
-        (36.7999995, -6.0999995, ("36.800000", "-6.100000"), []),
-        (42.2000005, -9.6000005, ("42.200001", "-9.600001"), [("fabrica_lat", FORA), ("fabrica_lng", FORA)]),
-        (36.7999994, -6.0999994, ("36.799999", "-6.099999"), [("fabrica_lat", FORA), ("fabrica_lng", FORA)]),
+        (43.7999995, -9.5999995, ("43.800000", "-9.600000"), []),
+        (35.8999995, 3.3999995, ("35.900000", "3.400000"), []),
+        (43.8000005, -9.6000005, ("43.800001", "-9.600001"), [("fabrica_lat", FORA), ("fabrica_lng", FORA)]),
+        (35.8999994, 3.4000005, ("35.899999", "3.400001"), [("fabrica_lat", FORA), ("fabrica_lng", FORA)]),
     ],
     ids=[
         "meio-para-longe-do-zero (o round do Python dava 38.722344 e -8.611000)",
@@ -421,10 +422,10 @@ def test_os_erros_vem_pela_ordem_dos_padroes_e_depois_as_chaves_desconhecidas():
         "norte e oeste: arredondam para o limite e ficam dentro",
         "sul e leste: arredondam para o limite e ficam dentro",
         "norte e oeste: o meio arredonda para fora",
-        "sul e leste: não chegam ao limite",
+        "sul: não chega ao limite; leste: o meio arredonda para fora",
     ],
 )
-def test_arredonda_as_6_casas_como_o_php_antes_de_ver_portugal(lat, lng, valores, erros):
+def test_arredonda_as_6_casas_como_o_php_antes_de_ver_a_caixa(lat, lng, valores, erros):
     assert pares(alteracao({"fabrica_lat": lat, "fabrica_lng": lng})) == (
         [("fabrica_lat", valores[0]), ("fabrica_lng", valores[1])],
         erros,
@@ -435,23 +436,24 @@ def test_arredonda_as_6_casas_como_o_php_antes_de_ver_portugal(lat, lng, valores
     "lat, lng, valores, erros",
     [
         (-0.0, -9.1, ("0.000000", "-9.100000"), [("fabrica_lat", FORA)]),
-        (38.7, -0.0, ("38.700000", "0.000000"), [("fabrica_lng", FORA)]),
-        (-0.0000004, 0.0000004, ("0.000000", "0.000000"), [("fabrica_lat", FORA), ("fabrica_lng", FORA)]),
-        (-0.0000005, 0.0000005, ("-0.000001", "0.000001"), [("fabrica_lat", FORA), ("fabrica_lng", FORA)]),
+        (38.7, -0.0, ("38.700000", "0.000000"), []),
+        (-0.0000004, 0.0000004, ("0.000000", "0.000000"), [("fabrica_lat", FORA)]),
+        (-0.0000005, 0.0000005, ("-0.000001", "0.000001"), [("fabrica_lat", FORA)]),
         (2**63, -9.1, ("9223372036854775808.000000", "-9.100000"), [("fabrica_lat", FORA)]),
-        (1, 2, ("1.000000", "2.000000"), [("fabrica_lat", FORA), ("fabrica_lng", FORA)]),
+        (1, 2, ("1.000000", "2.000000"), [("fabrica_lat", FORA)]),
     ],
     ids=[
         "menos zero sai sem sinal (o sprintf do PHP)",
-        "menos zero na longitude",
+        "menos zero na longitude (o 0 cabe na caixa desde 2026-11-13)",
         "arredonda para menos zero e sai sem sinal",
         "o meio negativo vai para longe do zero",
         "fora dos 64 bits (o PHP lia um float)",
-        "inteiros pequenos",
+        "inteiros pequenos (a longitude 2 cabe na caixa)",
     ],
 )
-def test_fora_de_portugal_o_valor_arredondado_fica_como_no_php(lat, lng, valores, erros):
-    # Os valores com erros não se gravam; ficam iguais aos do PHP.
+def test_o_valor_arredondado_fica_como_no_php_dentro_ou_fora_da_caixa(lat, lng, valores, erros):
+    # Os valores com erros não se gravam; ficam iguais aos do PHP. Desde
+    # 2026-11-13 a longitude 0 cabe na caixa (−9,6 a 3,4): só a latitude erra.
     assert pares(alteracao({"fabrica_lat": lat, "fabrica_lng": lng})) == (
         [("fabrica_lat", valores[0]), ("fabrica_lng", valores[1])],
         erros,

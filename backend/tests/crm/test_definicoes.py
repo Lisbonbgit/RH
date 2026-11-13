@@ -3,8 +3,8 @@ para o admin do CRM (plano T2.13; dossiê §5.9 e §6).
 
 Porta de tests/Integration/Api/DefinicoesTest.php do CRM autónomo (etiqueta
 `referencia-standalone`): todos os casos, com os nomes de lá. As regras do
-corpo (morada aparada até 255 caracteres, lat e lng juntas, 6 casas, Portugal
-continental, "Esta definição não existe.") já estão provadas no domínio
+corpo (morada aparada até 255 caracteres, lat e lng juntas, 6 casas, a área
+servida, "Esta definição não existe.") já estão provadas no domínio
 (test_dominio_definicoes.py, T2.7); aqui prova-se a rota: quem entra, o que
 lê, o que grava, por que ordem, e o que responde. Adaptações ao portal:
 
@@ -73,7 +73,7 @@ PADROES = {"fabrica_morada": "", "fabrica_lat": 38.7223, "fabrica_lng": -9.1393,
 CHAVES = list(PADROES)
 TEMPO = "O tempo de serviço é um número inteiro de minutos, de 1 a 240."
 HORA = "Indique a hora no formato HH:MM."
-FORA = "Fora de Portugal"
+FORA = "Fora de Portugal e Espanha"
 
 PROJECAO_GUARDADA = {"_id": 0, "chave": 1, "valor": 1}
 
@@ -582,7 +582,15 @@ def test_uma_chave_desconhecida_da_422_e_nada_se_grava(sessao):
     assert _guardadas(cliente.base) == {}
 
 
-def test_um_ponto_fora_de_portugal_da_422_e_nada_se_grava(sessao):
+def test_a_fabrica_pode_ficar_em_espanha(sessao):
+    """Desenho de 2026-11-13: Madrid cabe na caixa da área servida."""
+    cliente = sessao(ADMIN_MASTER)
+    r = cliente.patch(DEFINICOES_URL, json={"fabrica_lat": 40.4168, "fabrica_lng": -3.7038})
+    assert (r.status_code, r.json()) == (200, {**PADROES, "fabrica_lat": 40.4168, "fabrica_lng": -3.7038})
+    assert _guardadas(cliente.base) == {"fabrica_lat": "40.416800", "fabrica_lng": "-3.703800"}
+
+
+def test_um_ponto_fora_da_area_da_422_e_nada_se_grava(sessao):
     """`umPontoForaDePortugalDa422ENadaSeGrava`: o Funchal."""
     cliente = sessao(ADMIN_MASTER)
     r = cliente.patch(DEFINICOES_URL, json={"fabrica_morada": "Funchal", "fabrica_lat": 32.65, "fabrica_lng": -16.9})
@@ -660,7 +668,7 @@ def test_uma_falha_a_meio_responde_500_deixa_as_anteriores_e_repetir_acerta(sess
     """Sem transações (o autónomo gravava tudo numa): a ordem é a dos
     `PADROES`, por isso a morada já ficou e a latitude e a longitude não. O
     ponto nunca fica com uma coordenada nova e a outra velha, a não ser que a
-    falha seja entre as duas — e cada uma, sozinha, está em Portugal. Repetir
+    falha seja entre as duas — e cada uma, sozinha, está na área servida. Repetir
     o mesmo pedido grava o resto (os upserts são idempotentes)."""
     base = BaseFalsa({"crm_membros": list(MEMBROS), "crm_definicoes": _definicoes_falsas(_FalhaNaSegundaEscrita)})
     cliente = sessao(ADMIN_MASTER, base, levantar=False)
@@ -692,8 +700,8 @@ def test_dois_admins_a_mudar_o_ponto_ao_mesmo_tempo(monkeypatch):
     """A corrida (sem a transação do autónomo): os dois recebem 200, cada
     chave fica com uma só linha (upsert pela `chave`, índice único) e cada
     coordenada fica com o valor de um dos dois pedidos — o ponto pode ficar
-    misturado, mas sempre dentro de Portugal continental (cada coordenada
-    foi vista contra Portugal). Diferença assumida no dossiê §5.9."""
+    misturado, mas sempre dentro da caixa da área servida (cada coordenada
+    foi vista contra ela). Diferença assumida no dossiê §5.9."""
     monkeypatch.setenv("ADMIN_EMAIL", ADMIN_LOCAL)
     base = _base()
     monkeypatch.setattr(crm.db, "obter_db", lambda: base)

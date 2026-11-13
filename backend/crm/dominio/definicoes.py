@@ -4,7 +4,8 @@ Porta de src/Dominio/Definicoes.php do CRM autónomo (dossiê §5.9). Os padrõe
 vivem aqui; a coleção `crm_definicoes` só guarda, em texto, o que o admin
 alterou (`{chave, valor, atualizado_em, atualizado_por}`, upsert por `chave`,
 T2.13). São a morada da fábrica (texto livre) e o ponto, que tem de ficar em
-Portugal continental e se muda sempre com a latitude e a longitude juntas.
+Portugal continental ou Espanha peninsular (`geo`) e se muda sempre com a
+latitude e a longitude juntas.
 
 A F3 (plano F3, T3.5; §1 "Definições do CRM") junta as chaves das rotas, que
 o autónomo não tem: a hora de saída e a de regresso por omissão ("HH:MM", hora
@@ -23,7 +24,7 @@ import re
 from types import MappingProxyType
 
 from . import campos_loja, janelas
-from .geo import MENSAGEM_PORTUGAL, contem_latitude, contem_longitude
+from .geo import MENSAGEM_FORA, contem_latitude, contem_longitude
 from .numeros import arredondar, e_inteiro_json, e_numero_json
 from .validador_rota import MENSAGEM_TEMPO_SERVICO, TEMPO_SERVICO_MAXIMO, TEMPO_SERVICO_MINIMO
 
@@ -106,7 +107,7 @@ def alteracao(pedido: dict):
       fica "".
     - `fabrica_lat` / `fabrica_lng`: um número do JSON, arredondado às 6
       casas com que se guarda (meio-para-longe-do-zero) e só depois visto
-      contra Portugal continental; guarda-se em texto com 6 casas ("%.6f").
+      contra a área servida (`geo`); guarda-se em texto com 6 casas ("%.6f").
       Vão sempre juntas: conta a chave, mesmo com null.
     - `rota_hora_saida` / `rota_hora_regresso`: "HH:MM" (`janelas.hora`),
       nunca vazia; guarda-se tal e qual. A alteracao não as compara entre si:
@@ -200,7 +201,7 @@ def _coordenada(valor, nome: str, dentro):
 
     arredondada = arredondar(valor, 6)
 
-    return _seis_casas(arredondada), (None if dentro(arredondada) else MENSAGEM_PORTUGAL)
+    return _seis_casas(arredondada), (None if dentro(arredondada) else MENSAGEM_FORA)
 
 
 def _seis_casas(numero: float) -> str:

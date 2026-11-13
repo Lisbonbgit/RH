@@ -1,4 +1,4 @@
-"""Portugal continental, distância e precisão do GPS (crm/dominio/geo.py).
+"""Portugal continental e Espanha peninsular, distância e precisão do GPS (crm/dominio/geo.py).
 
 Porta de src/Dominio/Geo/{Portugal,Distancia,PrecisaoGps}.php, com todos os
 casos de tests/Unit/Dominio/{PortugalTest,DistanciaTest,PrecisaoGpsTest}.php
@@ -17,6 +17,10 @@ Armadilhas do Python (plano §9; dossiê §2.1 e §5.3–5.5):
 Os valores "conferidos com o PHP" saíram das próprias classes do CRM autónomo
 (etiqueta `referencia-standalone`) no PHP 8.4.26, com `var_export`.
 
+A caixa das coordenadas é a de 2026-11-13 (Portugal continental e Espanha
+peninsular, a pedido do dono; desenho 2026-11-13-crm-lojas-em-espanha), que o
+PHP não tem: os limites conferem-se com o `arredondar` do próprio servidor.
+
 `LIMITE_PRECISAO_M` e `MENSAGEM_GPS` são iguais a `LIMITE_PRECISAO_M` e
 `MENSAGEM_LOCALIZACAO_IMPRECISA` de frontend/src/lib/crm/gps.js, o que o
 test_consistencia_frontend.py (T2.20) confere.
@@ -32,8 +36,8 @@ from crm.dominio.geo import (
     LIMITE_PRECISAO_M,
     LNG_MAXIMA,
     LNG_MINIMA,
+    MENSAGEM_FORA,
     MENSAGEM_GPS,
-    MENSAGEM_PORTUGAL,
     METROS_POR_GRAU,
     RAIO_TERRA_M,
     _radianos,
@@ -45,53 +49,55 @@ from crm.dominio.geo import (
 from crm.dominio.numeros import arredondar
 
 
-# --- Portugal continental (PortugalTest.php) ---
+# --- Portugal continental e Espanha peninsular (PortugalTest.php, alargado a 2026-11-13) ---
 
 
 @pytest.mark.parametrize(
     "lat",
-    [36.8, 37.018, 38.7075, 41.1578, 42.2],
-    ids=["limite sul", "Faro", "Lisboa", "Porto", "limite norte"],
+    [35.9, 36.0143, 37.018, 38.7075, 41.1578, 41.8061, 40.4168, 37.3891, 43.8],
+    ids=["limite sul", "Tarifa", "Faro", "Lisboa", "Porto", "Bragança", "Madrid", "Sevilha", "limite norte"],
 )
-def test_aceita_latitudes_do_continente_com_os_limites(lat):
+def test_aceita_latitudes_da_area_servida_com_os_limites(lat):
     assert contem_latitude(lat) is True
 
 
 @pytest.mark.parametrize(
     "lat",
-    [36.799999, 42.200001, 32.65, 0.0],
-    ids=["logo a sul", "logo a norte", "Madeira", "Equador"],
+    [35.899999, 43.800001, 35.7595, 32.65, 28.1235, 48.8566, 51.4779, 0.0],
+    ids=["logo a sul", "logo a norte", "Tânger", "Madeira", "Canárias", "Paris", "Greenwich", "Equador"],
 )
-def test_recusa_latitudes_fora_do_continente(lat):
+def test_recusa_latitudes_fora_da_area_servida(lat):
     assert contem_latitude(lat) is False
 
 
 @pytest.mark.parametrize(
     "lng",
-    [-9.6, -9.5005, -9.1364, -6.1],
-    ids=["limite oeste", "Cabo da Roca", "Lisboa", "limite leste"],
+    [-9.6, -9.5005, -9.1364, -8.7207, -6.9707, -5.9845, -3.7038, 2.1686, 3.4],
+    ids=["limite oeste", "Cabo da Roca", "Lisboa", "Vigo", "Badajoz", "Sevilha", "Madrid", "Barcelona", "limite leste"],
 )
-def test_aceita_longitudes_do_continente_com_os_limites(lng):
+def test_aceita_longitudes_da_area_servida_com_os_limites(lng):
     assert contem_longitude(lng) is True
 
 
 @pytest.mark.parametrize(
     "lng",
-    [-9.600001, -6.099999, -25.67, -3.7038, 0.0, 9.1364],
-    ids=["logo a oeste", "logo a leste", "Açores", "Madrid", "Greenwich", "positiva (sinal trocado)"],
+    [-9.600001, 3.400001, -25.67, -16.9, -15.4363, 4.2655, 9.1364],
+    ids=["logo a oeste", "logo a leste", "Açores", "Madeira", "Canárias", "Menorca", "positiva (sinal trocado)"],
 )
-def test_recusa_longitudes_fora_do_continente(lng):
+def test_recusa_longitudes_fora_da_area_servida(lng):
     assert contem_longitude(lng) is False
 
 
-def test_a_mensagem_e_fora_de_portugal():
-    assert MENSAGEM_PORTUGAL == "Fora de Portugal"
+def test_a_mensagem_e_fora_de_portugal_e_espanha():
+    assert MENSAGEM_FORA == "Fora de Portugal e Espanha"
 
 
-def test_a_caixa_de_portugal_continental():
-    # Plano §9 do autónomo: uma caixa aproximada, que apanha também um pouco
-    # de Espanha junto à fronteira (aceita-se); as ilhas ficam de fora.
-    assert (LAT_MINIMA, LAT_MAXIMA, LNG_MINIMA, LNG_MAXIMA) == (36.8, 42.2, -9.6, -6.1)
+def test_a_caixa_de_portugal_continental_e_espanha_peninsular():
+    # Desenho de 2026-11-13: uma caixa aproximada, por coordenada, que apanha
+    # também Andorra, Gibraltar, uma faixa do sul de França e as Baleares
+    # ocidentais (aceita-se); as ilhas ficam de fora. Até aí era só Portugal
+    # continental (36.8, 42.2, -9.6, -6.1), do plano §9 do autónomo.
+    assert (LAT_MINIMA, LAT_MAXIMA, LNG_MINIMA, LNG_MAXIMA) == (35.9, 43.8, -9.6, 3.4)
 
 
 def test_aceita_coordenadas_inteiras():
@@ -99,8 +105,10 @@ def test_aceita_coordenadas_inteiras():
     # aceitava um int).
     assert contem_latitude(39) is True
     assert contem_longitude(-8) is True
-    assert contem_latitude(43) is False
+    assert contem_longitude(3) is True
+    assert contem_latitude(44) is False
     assert contem_longitude(-10) is False
+    assert contem_longitude(4) is False
 
 
 @pytest.mark.parametrize(
@@ -120,7 +128,7 @@ def test_aceita_coordenadas_inteiras():
         "inteiro que não cabe num float",
     ],
 )
-def test_o_que_nao_e_um_numero_json_nunca_esta_em_portugal(valor):
+def test_o_que_nao_e_um_numero_json_nunca_esta_na_area_servida(valor):
     # Quem chama valida primeiro ("A latitude tem de ser um número."); isto
     # é a rede: nem um bool conta como número, nem um texto rebenta com
     # TypeError (o que daria um 500).
@@ -131,14 +139,14 @@ def test_o_que_nao_e_um_numero_json_nunca_esta_em_portugal(valor):
 @pytest.mark.parametrize(
     "valor, arredondada, lat, lng",
     [
-        (36.7999996, 36.8, True, False),
-        (36.7999994, 36.799999, False, False),
-        (42.2000004, 42.2, True, False),
-        (42.2000005, 42.200001, False, False),
+        (35.8999996, 35.9, True, False),
+        (35.8999994, 35.899999, False, False),
+        (43.8000004, 43.8, True, False),
+        (43.8000005, 43.800001, False, False),
         (-9.6000004, -9.6, False, True),
         (-9.6000005, -9.600001, False, False),
-        (-6.0999995, -6.1, False, True),
-        (-6.0999994, -6.099999, False, False),
+        (3.3999995, 3.4, False, True),
+        (3.4000005, 3.400001, False, False),
     ],
     ids=[
         "sul: arredonda para o limite",
@@ -148,13 +156,15 @@ def test_o_que_nao_e_um_numero_json_nunca_esta_em_portugal(valor):
         "oeste: arredonda para o limite",
         "oeste: o meio arredonda para fora",
         "leste: o meio arredonda para o limite",
-        "leste: arredonda para fora",
+        "leste: o meio arredonda para fora",
     ],
 )
-def test_a_coordenada_conta_depois_de_arredondada_as_6_casas_conferido_com_o_php(valor, arredondada, lat, lng):
+def test_a_coordenada_conta_depois_de_arredondada_as_6_casas(valor, arredondada, lat, lng):
     # O validador da loja e as definições arredondam às 6 casas com que se
-    # guarda e só depois veem se está em Portugal (ValidadorLoja::coordenada,
-    # Definicoes::coordenada). Valores do round() + Portugal do PHP 8.4.26.
+    # guarda e só depois veem se está na área servida (ValidadorLoja::coordenada,
+    # Definicoes::coordenada). Os limites são os de 2026-11-13 (o PHP só tinha
+    # os de Portugal continental); o arredondamento é o do `numeros.arredondar`,
+    # meio-para-longe-do-zero, que é o do round() do PHP 8.4.26.
     assert arredondar(valor, 6) == arredondada
     assert contem_latitude(arredondada) is lat
     assert contem_longitude(arredondada) is lng
@@ -218,9 +228,9 @@ def test_os_antipodas_ficam_a_meia_volta():
     ids=[
         "Praça do Comércio ao Rossio",
         "Lisboa ao Porto",
-        "Faro ao limite norte",
+        "Faro a 42,2 N (o antigo limite norte)",
         "um pouco mais de 50 m a norte",
-        "cantos opostos da caixa de Portugal",
+        "cantos opostos da antiga caixa de Portugal continental",
         "antípodas",
     ],
 )
@@ -239,7 +249,7 @@ def test_distancias_conferidas_com_o_php(pontos, php):
         (36.8, 0.6422811647339132),
         (-6.1, -0.10646508437165408),
     ],
-    ids=["Lisboa (lat)", "Lisboa (lng)", "Porto (lat)", "limite sul", "limite leste"],
+    ids=["Lisboa (lat)", "Lisboa (lng)", "Porto (lat)", "36,8 (o antigo limite sul)", "−6,1 (o antigo limite leste)"],
 )
 def test_os_graus_passam_a_radianos_como_no_deg2rad_do_php(graus, php):
     # deg2rad() do PHP 8.4.26 faz (graus / 180) * M_PI. O math.radians() do
