@@ -422,12 +422,12 @@ describe.each([
     }
   });
 
-  test('o elemento é o da Google, só com a região pt', () => {
+  test('o elemento é o da Google, só com as regiões pt e es (desenho de 2026-11-13)', () => {
     const { registo, pesquisa } = montar();
     expect(registo.pesquisas).toHaveLength(1);
     expect(pesquisa.elemento).toBe(registo.pesquisas[0]);
-    expect(pesquisa.elemento.opcoes).toEqual({ includedRegionCodes: ['pt'] });
-    expect(pesquisa.elemento.includedRegionCodes).toEqual(['pt']);
+    expect(pesquisa.elemento.opcoes).toEqual({ includedRegionCodes: ['pt', 'es'] });
+    expect(pesquisa.elemento.includedRegionCodes).toEqual(['pt', 'es']);
     expect(Object.keys(pesquisa)).toEqual(['elemento', 'destruir']);
   });
 

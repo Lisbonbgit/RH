@@ -504,7 +504,7 @@ export function criarSeletor({
       sugestao = await api.moradaInversa(pontoDeBias(ponto));
     } catch (falha) {
       if (minha !== pedidoMorada) return;
-      // Fora de Portugal (422) não há morada a sugerir; o erro da localização aparece ao guardar.
+      // Fora de Portugal e Espanha (422) não há morada a sugerir; o erro da localização aparece ao guardar.
       moradaSugerida = falha?.codigo === 'validacao' ? null : MORADA_INDISPONIVEL;
       atualizar();
       return;
@@ -676,7 +676,7 @@ export function criarSeletor({
       aoFocar?.('confirmar');
     },
     estouNestaLoja,
-    // A API recusou a localização (ex.: "Fora de Portugal"): o pino volta a soltar-se para a corrigir.
+    // A API recusou a localização (ex.: "Fora de Portugal e Espanha"): o pino volta a soltar-se para a corrigir.
     desconfirmar() {
       if (!destruido && estado === 'confirmado') soltar();
     },

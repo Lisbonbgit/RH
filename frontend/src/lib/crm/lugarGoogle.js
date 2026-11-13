@@ -138,7 +138,8 @@ export async function lugarDaPesquisa(google, previsao) {
 
 // --- A pesquisa da Google ---------------------------------------------------------------------------
 
-// O elemento de pesquisa da própria Google (GA), só com lugares de Portugal. A pessoa escreve nele e a
+// O elemento de pesquisa da própria Google (GA), só com lugares de Portugal e de Espanha (as regiões `pt` e
+// `es`, desde 2026-11-13, a pedido do dono; o servidor é que recusa as ilhas). A pessoa escreve nele e a
 // Google mostra as sugestões e gere a sessão de faturação; o CRM só ouve três eventos:
 //  - ao focar, as sugestões passam a preferir a zona à vista no mapa (`obterLimites()`, ou nenhuma);
 //  - 'gmp-select' (escolheu uma sugestão) → `lugarDaPesquisa` → `aoEscolher({id, lat, lng, morada})`;
@@ -155,7 +156,7 @@ export function criarPesquisaLugar({ google, aoEscolher, aoFalhar, obterLimites,
   const Pesquisa = google?.maps?.places?.PlaceAutocompleteElement;
   if (typeof Pesquisa !== 'function') return { elemento: null, destruir() {} };
 
-  const elemento = new Pesquisa({ includedRegionCodes: ['pt'] });
+  const elemento = new Pesquisa({ includedRegionCodes: ['pt', 'es'] });
   let ativa = true;
   let escolha = 0;
 

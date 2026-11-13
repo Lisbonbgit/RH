@@ -41,7 +41,9 @@ export const FASE_INICIAL = 'potencial';
 export const ROTULO_FASE = 'Fase';
 export const ROTULO_HORARIO = 'Horário de receção';
 export const ROTULO_DIAS = 'Dias fechada';
-export const TEXTO_SEM_HORARIO = 'Sem horário, a loja recebe a qualquer hora do dia de trabalho.';
+// As horas do CRM (rota, janelas, dias) são sempre as de Portugal; a frase lembra-o às lojas em Espanha
+// (desenho de 2026-11-13: não se converte por país).
+export const TEXTO_SEM_HORARIO = 'Sem horário, a loja recebe a qualquer hora do dia de trabalho. As horas são as de Portugal, também para lojas em Espanha.';
 export const VALOR_SEM_REGIAO = 'sem';
 export const TEXTO_SEM_REGIAO = 'Sem região';
 export const ROTULO_CONSUMO_MARCAS = 'Consumo e marcas';

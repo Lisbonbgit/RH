@@ -618,7 +618,7 @@ describe('procurarViolacoes deixa passar o código seguro', () => {
       'await escolhido.fetchFields({\n  fields: CAMPOS_MORADA_GOOGLE,\n});',
       'const rotulo = escolhido.formattedAddress;',
       'const partes = escolhido.addressComponents;',
-      "const campo = new google.maps.places.PlaceAutocompleteElement({ includedRegionCodes: ['pt'] });",
+      "const campo = new google.maps.places.PlaceAutocompleteElement({ includedRegionCodes: ['pt', 'es'] });",
       "const { Place } = await google.maps.importLibrary('places');",
     ].join('\n');
     expect(procurarViolacoes(doLugar, { ficheiro: 'lib/crm/lugarGoogle.js' })).toEqual([]);

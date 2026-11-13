@@ -39,7 +39,7 @@
 //    `camposSugeridos` de `morada.js`);
 //  - `aoPronto(seletor | null)`: o seletor tem mapa e a `ref` já o usa (a nova loja chama daqui o
 //    `usarNegocio` do negócio com que chegou); `null` quando sai;
-//  - pela `ref`: `mostrarErro(texto)` / `limparErro()` (ex.: o 422 "Fora de Portugal" do servidor),
+//  - pela `ref`: `mostrarErro(texto)` / `limparErro()` (ex.: o 422 "Fora de Portugal e Espanha" do servidor),
 //    `desconfirmar()`, `focar()`, `colocar(ponto)`, `escolherNegocio`, `usarNegocio`, `fecharNegocio`,
 //    `limitesDoMapa` e `localizacao`;
 //  - quando a área muda de tamanho, o mapa volta a medi-la.
