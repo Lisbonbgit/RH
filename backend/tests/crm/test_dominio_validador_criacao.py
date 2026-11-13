@@ -32,7 +32,7 @@ from crm.dominio.validador_loja import CAMPOS, NOME_MAXIMO, ORIGENS, TEXTOS, cri
 
 TELEFONE = "O telefone tem de ter 9 a 15 algarismos (aceita + e espaços)."
 DIAS = "Os dias têm de ser seg, ter, qua, qui, sex, sab ou dom."
-POSTAL = "O código postal tem de ter o formato 0000-000."
+POSTAL = "O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha)."
 REGIAO = "A região não é válida."
 GPS = "Localização imprecisa — ajuste o pino"
 FORA = "Fora de Portugal e Espanha"

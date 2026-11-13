@@ -123,6 +123,28 @@ SUGESTAO = {
     "lng": -9.13712,
 }
 
+# Um ponto em Espanha (desenho de 2026-11-13): `country_code` `es` e o código
+# postal espanhol passam.
+RESULTADO_ESPANHA = {
+    "country_code": "es",
+    "city": "Madrid",
+    "postcode": "28013",
+    "street": "Calle Mayor",
+    "housenumber": "1",
+    "lon": -3.70739,
+    "lat": 40.41553,
+    "formatted": "Calle Mayor 1, 28013 Madrid, España",
+}
+
+SUGESTAO_ESPANHA = {
+    "rotulo": "Calle Mayor 1, 28013 Madrid, España",
+    "morada": "Calle Mayor 1",
+    "codigo_postal": "28013",
+    "localidade": "Madrid",
+    "lat": 40.41553,
+    "lng": -3.70739,
+}
+
 PNG_1X1 = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c63606060f80f0001040100a0f6b6b00000000049454e44ae426082"
@@ -365,10 +387,11 @@ def test_a_inversa_aceita_os_limites_da_area_servida(sessao):
 
 
 def test_a_inversa_aceita_um_ponto_em_espanha(sessao):
-    """Desenho de 2026-11-13: Madrid cabe na caixa e a Geoapify é chamada."""
-    cliente = sessao(geo=GeoapifyFalsa.responde({"results": []}))
+    """Desenho de 2026-11-13: Madrid cabe na caixa, a Geoapify é chamada e a
+    morada espanhola (país `es`, código postal 00000) é devolvida."""
+    cliente = sessao(geo=GeoapifyFalsa.responde({"results": [RESULTADO_ESPANHA]}))
     r = cliente.get(INVERSA_URL, params=_inversa("40.4168", "-3.7038"))
-    assert (r.status_code, r.text) == (200, "null")
+    assert (r.status_code, r.json()) == (200, SUGESTAO_ESPANHA)
     assert cliente.geo.urls == [url_inversa(BASE, CHAVE, 40.4168, -3.7038)]
 
 

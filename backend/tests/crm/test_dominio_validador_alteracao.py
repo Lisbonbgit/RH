@@ -131,7 +131,7 @@ INVALIDOS = [
     ("fase nula", {"fase": None}, {"fase": "Indique a fase."}),
     ("fase desconhecida", {"fase": "arquivada"}, {"fase": "A fase não é válida."}),
     ("telefone curto", {"telefone": "1234"}, {"telefone": TELEFONE}),
-    ("código postal", {"codigo_postal": "1250"}, {"codigo_postal": "O código postal tem de ter o formato 0000-000."}),
+    ("código postal", {"codigo_postal": "1250"}, {"codigo_postal": "O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha)."}),
     ("região em texto", {"regiao_id": "2"}, {"regiao_id": REGIAO}),
     ("dias repetidos", {"dias_fechada": ["seg", "seg"]}, {"dias_fechada": "Há dias repetidos."}),
     ("hora inválida", {"janela2_fim": "7:00"}, {"janela2_fim": FORMATO_HORA}),
