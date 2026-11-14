@@ -110,7 +110,7 @@ test('atributos dos campos: limites da BD, teclado do telefone e sem preenchimen
   expect(CAMPOS.pessoa_contacto.maxLength).toBe(100);
   expect(CAMPOS.morada.maxLength).toBe(255);
   expect(CAMPOS.codigo_postal.maxLength).toBe(8);
-  expect(CAMPOS.codigo_postal.placeholder).toBe('0000-000');
+  expect(CAMPOS.codigo_postal.placeholder).toBe('0000-000 ou 00000');
   expect(CAMPOS.localidade.maxLength).toBe(100);
   // São os dados da loja, não os de quem escreve: o browser não os preenche sozinho.
   for (const campo of ['nome', 'telefone', 'pessoa_contacto', 'morada', 'codigo_postal', 'localidade', 'notas']) {

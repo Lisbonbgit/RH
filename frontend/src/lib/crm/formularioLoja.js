@@ -72,7 +72,7 @@ export const CAMPOS = Object.freeze({
   pessoa_contacto: Object.freeze({ rotulo: 'Pessoa de contacto', tipo: 'text', maxLength: 100, autoComplete: 'off' }),
   morada: Object.freeze({ rotulo: 'Morada', tipo: 'text', maxLength: 255, autoComplete: 'off' }),
   codigo_postal: Object.freeze({
-    rotulo: 'Código postal', tipo: 'text', maxLength: 8, placeholder: '0000-000', autoComplete: 'off',
+    rotulo: 'Código postal', tipo: 'text', maxLength: 8, placeholder: '0000-000 ou 00000', autoComplete: 'off',
   }),
   localidade: Object.freeze({ rotulo: 'Localidade', tipo: 'text', maxLength: 100, autoComplete: 'off' }),
   // Só na ficha (2026-10-13). O servidor normaliza-os ao guardar (`campos_loja.py`: "@nome" → o endereço do

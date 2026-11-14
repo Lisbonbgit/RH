@@ -260,7 +260,7 @@ CASOS_COORDENADAS = [
     ("a sul de Tarifa, no estreito", {"lat": 35.89}, {"lat": FORA}),
     ("a norte, no mar Cantábrico", {"lat": 43.81}, {"lat": FORA}),
     ("a oeste do continente", {"lng": -9.61}, {"lng": FORA}),
-    ("a leste de Menorca", {"lng": 3.41}, {"lng": FORA}),
+    ("logo a leste do limite, no mar das Baleares", {"lng": 3.41}, {"lng": FORA}),
     ("em Paris", {"lat": 48.8566, "lng": 2.3522}, {"lat": FORA}),
     ("em Tânger", {"lat": 35.7595, "lng": -5.834}, {"lat": FORA}),
     ("na Madeira (a carrinha não serve as ilhas)", {"lat": 32.65, "lng": -16.9}, {"lat": FORA, "lng": FORA}),

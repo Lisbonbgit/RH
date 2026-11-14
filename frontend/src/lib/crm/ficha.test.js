@@ -1304,7 +1304,7 @@ test('409 duplicado → Cancelar fecha o diálogo, não envia nada e deixa guard
   expect(m.vista().guardar.ativo).toBe(true);
 });
 
-test('422 na localização (ex.: fora de Portugal): o erro no seletor e o pino volta a soltar-se', async () => {
+test('422 na localização (ex.: fora de Portugal e Espanha): o erro no seletor e o pino volta a soltar-se', async () => {
   const m = await carregada();
   m.ecra.abrirCorrecao();
   m.ecra.mudarLocalizacao(PINO_NOVO);
