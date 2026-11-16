@@ -14,14 +14,15 @@ juntos com os guardados (`coerencia_horas`).
 Armadilhas (plano §10): o `bool` nunca conta como inteiro nem o `1.0` como
 `1` (`numeros.e_inteiro_json`); as coordenadas arredondam-se às 6 casas
 meio-para-longe-do-zero (`numeros.arredondar`, nunca o `round()`) e só depois
-se veem contra Portugal continental; os uuid4 são o texto minúsculo exato
+se veem contra a área servida (`geo`: Portugal continental e Espanha
+peninsular); os uuid4 são o texto minúsculo exato
 (`ids.e_uuid4`), por isso nunca chega ao Mongo um operador (`{"$gt": ""}`).
 """
 from datetime import date
 
 from . import janelas
 from .datas import MAXIMO_DIAS_FUTURO, ler_data, somar_dias
-from .geo import MENSAGEM_PORTUGAL, contem_latitude, contem_longitude
+from .geo import MENSAGEM_FORA, contem_latitude, contem_longitude
 from .ids import e_uuid4
 from .numeros import arredondar, e_inteiro_json, e_numero_json
 from .rotas import MOTIVOS
@@ -180,7 +181,7 @@ def alteracao(corpo: dict):
       hora."). Não se comparam aqui: a rota junta-as com as guardadas e
       chama `coerencia_horas`;
     - `inicio`, `fim`: `null` (a fábrica das definições) ou `{lat, lng}`,
-      arredondados às 6 casas antes de se verem contra Portugal; as outras
+      arredondados às 6 casas antes de se verem contra a área servida; as outras
       chaves do ponto ignoram-se;
     - `evitar_portagens`: `true`/`false`;
     - `ordem`, `retirar`: listas de uuid4 sem repetidos. Os ids de
@@ -256,7 +257,7 @@ def _hora(valor):
 
 
 def _ponto(valor):
-    """`null` (a fábrica) ou `{lat, lng}` às 6 casas, em Portugal continental."""
+    """`null` (a fábrica) ou `{lat, lng}` às 6 casas, na área servida (`geo`)."""
     if valor is None:
         return None, None
     if not isinstance(valor, dict):
@@ -270,7 +271,7 @@ def _ponto(valor):
     lat = arredondar(lat, 6)
     lng = arredondar(lng, 6)
     if not (contem_latitude(lat) and contem_longitude(lng)):
-        return None, MENSAGEM_PORTUGAL
+        return None, MENSAGEM_FORA
     return {"lat": lat, "lng": lng}, None
 
 

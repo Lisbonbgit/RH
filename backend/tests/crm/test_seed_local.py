@@ -985,7 +985,7 @@ def test_uma_loja_de_demonstracao_invalida_e_um_erro_antes_de_qualquer_escrita(m
         seed_crm_local.aplicar_lojas(db, AGORA)
 
     assert str(erro.value) == (
-        "Loja de demonstração inválida: Pastelaria Saldanha (demo): {'lat': 'Fora de Portugal'}"
+        "Loja de demonstração inválida: Pastelaria Saldanha (demo): {'lat': 'Fora de Portugal e Espanha'}"
     )
     assert db.registo == []
 

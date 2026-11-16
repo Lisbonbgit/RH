@@ -20,6 +20,10 @@ PHP: o identificador do lugar na Google que acompanha o pino arrastado a
 partir de um negócio ou de uma morada da Google. A Google não documenta o
 formato dos *place IDs*: só se recusa o que não serve à base nem ao HTML —
 ASCII imprimível sem espaço nem `<>"'&`, 1 a `PLACE_ID_MAXIMO` caracteres.
+
+`codigo_postal` (2026-11-13, lojas em Espanha, a pedido do dono): aceita o
+formato português, `0000-000`, ou o espanhol, `00000` (5 algarismos ASCII).
+Não se valida por país: o que o portal mostra é a mensagem do 422.
 """
 import re
 from urllib.parse import urlsplit, urlunsplit
@@ -37,8 +41,11 @@ _TELEFONE_MAXIMO = 15
 _NOTAS_MAXIMO_BYTES = 65535
 
 # Sempre `[0-9]` e `fullmatch` (plano §10): o `\d` aceita algarismos árabes e
-# o `$` um "\n" final.
-_CODIGO_POSTAL = re.compile(r"[0-9]{4}-[0-9]{3}")
+# o `$` um "\n" final. O código postal é o português (0000-000) ou o espanhol
+# (00000); a morada sugerida da Geoapify (crm/servicos/geoapify.py) usa a
+# mesma regra.
+CODIGO_POSTAL = re.compile(r"[0-9]{4}-[0-9]{3}|[0-9]{5}")
+_CODIGO_POSTAL_MENSAGEM = "O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha)."
 _TELEFONE_FORMATO = re.compile(r"\+?[0-9]+( [0-9]+)*")
 
 # O site guarda-se até aqui, contando o `https://` que se junta a um domínio
@@ -118,10 +125,13 @@ def notas(valor):
 
 
 def codigo_postal(valor):
-    """O código postal "0000-000", só com algarismos ASCII. O que não for texto dá a mesma mensagem."""
+    """O código postal "0000-000" (Portugal) ou "00000" (Espanha), só com algarismos ASCII.
+
+    O que não for texto dá a mesma mensagem.
+    """
     codigo, erro = _aparado(valor)
-    if erro is not None or (codigo is not None and _CODIGO_POSTAL.fullmatch(codigo) is None):
-        return None, "O código postal tem de ter o formato 0000-000."
+    if erro is not None or (codigo is not None and CODIGO_POSTAL.fullmatch(codigo) is None):
+        return None, _CODIGO_POSTAL_MENSAGEM
     return codigo, None
 
 

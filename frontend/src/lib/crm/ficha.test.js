@@ -1304,15 +1304,15 @@ test('409 duplicado → Cancelar fecha o diálogo, não envia nada e deixa guard
   expect(m.vista().guardar.ativo).toBe(true);
 });
 
-test('422 na localização (ex.: fora de Portugal): o erro no seletor e o pino volta a soltar-se', async () => {
+test('422 na localização (ex.: fora de Portugal e Espanha): o erro no seletor e o pino volta a soltar-se', async () => {
   const m = await carregada();
   m.ecra.abrirCorrecao();
   m.ecra.mudarLocalizacao(PINO_NOVO);
   await guardar(m);
   expect(m.seletor).toEqual([['limparErro']]);
   m.seletor.length = 0;
-  await falhar(m, 'alterarLoja', erroValidacao({ lat: 'Fora de Portugal continental.' }));
-  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal continental.'], ['focar']]);
+  await falhar(m, 'alterarLoja', erroValidacao({ lat: 'Fora de Portugal e Espanha' }));
+  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal e Espanha'], ['focar']]);
   expect(m.focos).toEqual([]);
   expect(m.vista().guardar.ativo).toBe(false); // falta confirmar a localização outra vez
   expect(m.vista().alerta).toBe('Verifique os campos assinalados.');
@@ -1322,8 +1322,8 @@ test('422 na localização sem a correção aberta (não devia acontecer): a men
   const m = await carregada();
   m.ecra.mudarCampo('telefone', '912 000 000');
   await guardar(m);
-  await falhar(m, 'alterarLoja', erroValidacao({ lat: 'Fora de Portugal continental.', notas: 'Notas a mais.' }));
-  expect(m.vista().alerta).toBe('Verifique os campos assinalados. Fora de Portugal continental.');
+  await falhar(m, 'alterarLoja', erroValidacao({ lat: 'Fora de Portugal e Espanha', notas: 'Notas a mais.' }));
+  expect(m.vista().alerta).toBe('Verifique os campos assinalados. Fora de Portugal e Espanha');
   expect(m.vista().erros).toEqual({ notas: 'Notas a mais.' });
   expect(m.seletor.filter(([nome]) => nome !== 'limparErro')).toEqual([]);
 });

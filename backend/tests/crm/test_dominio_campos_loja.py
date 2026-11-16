@@ -37,7 +37,7 @@ from crm.dominio.campos_loja import (
 )
 
 TELEFONE = "O telefone tem de ter 9 a 15 algarismos (aceita + e espaços)."
-POSTAL = "O código postal tem de ter o formato 0000-000."
+POSTAL = "O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha)."
 MENSAGEM_DIAS = "Os dias têm de ser seg, ter, qua, qui, sex, sab ou dom."
 TEXTO = "Tem de ser texto."
 NOTAS = "As notas são demasiado compridas."
@@ -222,8 +222,26 @@ def test_notas_o_que_nao_e_texto_e_um_erro(valor):
 
 @pytest.mark.parametrize(
     "valor, guardado",
-    [(" 1250-198 ", "1250-198"), ("", None), (None, None), ("1250-198", "1250-198"), ("0000-000", "0000-000")],
-    ids=["código postal com espaços nas pontas", "código postal vazio", "código postal nulo", "certo", "zeros"],
+    [
+        (" 1250-198 ", "1250-198"),
+        ("", None),
+        (None, None),
+        ("1250-198", "1250-198"),
+        ("0000-000", "0000-000"),
+        ("28001", "28001"),
+        (" 06001 ", "06001"),
+        ("00000", "00000"),
+    ],
+    ids=[
+        "código postal com espaços nas pontas",
+        "código postal vazio",
+        "código postal nulo",
+        "certo",
+        "zeros",
+        "espanhol (Madrid; 2026-11-13)",
+        "espanhol com espaços nas pontas (Badajoz)",
+        "espanhol só com zeros",
+    ],
 )
 def test_codigo_postal_normaliza(valor, guardado):
     assert codigo_postal(valor) == (guardado, None)
@@ -231,7 +249,7 @@ def test_codigo_postal_normaliza(valor, guardado):
 
 @pytest.mark.parametrize(
     "valor",
-    ["1250198", "1250-19", "abcd-efg", "١٢٥٠-١٩٨", 1250198, "1250"],
+    ["1250198", "1250-19", "abcd-efg", "١٢٥٠-١٩٨", 1250198, "1250", "2800", "280010", "28 001", "١٢٣٤٥", "28001-"],
     ids=[
         "código postal sem hífen",
         "código postal curto",
@@ -239,6 +257,11 @@ def test_codigo_postal_normaliza(valor, guardado):
         "código postal com algarismos árabes",
         "código postal em número",
         "código postal só com 4 algarismos",
+        "espanhol com 4 algarismos",
+        "espanhol com 6 algarismos",
+        "espanhol com espaço no meio",
+        "espanhol com algarismos árabes",
+        "espanhol com hífen no fim",
     ],
 )
 def test_codigo_postal_recusa(valor):

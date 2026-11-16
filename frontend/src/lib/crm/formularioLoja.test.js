@@ -110,7 +110,7 @@ test('atributos dos campos: limites da BD, teclado do telefone e sem preenchimen
   expect(CAMPOS.pessoa_contacto.maxLength).toBe(100);
   expect(CAMPOS.morada.maxLength).toBe(255);
   expect(CAMPOS.codigo_postal.maxLength).toBe(8);
-  expect(CAMPOS.codigo_postal.placeholder).toBe('0000-000');
+  expect(CAMPOS.codigo_postal.placeholder).toBe('0000-000 ou 00000');
   expect(CAMPOS.localidade.maxLength).toBe(100);
   // São os dados da loja, não os de quem escreve: o browser não os preenche sozinho.
   for (const campo of ['nome', 'telefone', 'pessoa_contacto', 'morada', 'codigo_postal', 'localidade', 'notas']) {
@@ -328,13 +328,13 @@ test('separarErros: cada erro do seu campo; o primeiro campo (para o foco) e os 
   const resultado = separarErros({
     nome: 'Indique o nome.',
     telefone: 'O telefone tem de ter 9 a 15 algarismos (aceita + e espaços).',
-    lat: 'Fora de Portugal',
+    lat: 'Fora de Portugal e Espanha',
     janela1_inicio: 'Hora inválida.',
   });
   expect(resultado).toEqual({
     porCampo: { nome: 'Indique o nome.', telefone: 'O telefone tem de ter 9 a 15 algarismos (aceita + e espaços).' },
     primeiro: 'nome',
-    restantes: { lat: 'Fora de Portugal', janela1_inicio: 'Hora inválida.' },
+    restantes: { lat: 'Fora de Portugal e Espanha', janela1_inicio: 'Hora inválida.' },
   });
 });
 
@@ -342,7 +342,7 @@ test('separarErros: o primeiro é o primeiro que o servidor manda; mensagens que
   expect(separarErros({ telefone: 'x', codigo_postal: 'y' }).primeiro).toBe('telefone');
   expect(separarErros({ nome: null, notas: 7, morada: 'z' })).toEqual({ porCampo: { morada: 'z' }, primeiro: 'morada', restantes: {} });
   expect(separarErros(undefined)).toEqual({ porCampo: {}, primeiro: null, restantes: {} });
-  expect(separarErros({ lat: 'Fora de Portugal' })).toEqual({ porCampo: {}, primeiro: null, restantes: { lat: 'Fora de Portugal' } });
+  expect(separarErros({ lat: 'Fora de Portugal e Espanha' })).toEqual({ porCampo: {}, primeiro: null, restantes: { lat: 'Fora de Portugal e Espanha' } });
   expect(separarErros({ ['__proto__']: 'x', toString: 'y' })).toEqual({
     porCampo: {}, primeiro: null, restantes: { toString: 'y' },
   });
@@ -532,7 +532,7 @@ test('ficha: o horário de receção (2 janelas, horas HH:MM) e os dias fechada,
     { campo: 'janela2_inicio', janela: '2.ª janela', parte: 'Início', rotulo: 'Início da 2.ª janela' },
     { campo: 'janela2_fim', janela: '2.ª janela', parte: 'Fim', rotulo: 'Fim da 2.ª janela' },
   ]);
-  expect(TEXTO_SEM_HORARIO).toBe('Sem horário, a loja recebe a qualquer hora do dia de trabalho.');
+  expect(TEXTO_SEM_HORARIO).toBe('Sem horário, a loja recebe a qualquer hora do dia de trabalho. As horas são as de Portugal, também para lojas em Espanha.');
   expect(DIAS).toEqual([
     { valor: 'seg', rotulo: 'Segunda' }, { valor: 'ter', rotulo: 'Terça' }, { valor: 'qua', rotulo: 'Quarta' },
     { valor: 'qui', rotulo: 'Quinta' }, { valor: 'sex', rotulo: 'Sexta' }, { valor: 'sab', rotulo: 'Sábado' },
@@ -570,10 +570,10 @@ test('ficha: os erros da API nas horas e nos dias ficam em cada campo; mexer nos
     janela1_fim: 'O fim tem de ser depois do início.',
     janela2_inicio: 'A janela 2 tem de começar depois do fim da janela 1.',
     dias_fechada: 'Há dias repetidos.',
-    lat: 'Fora de Portugal',
+    lat: 'Fora de Portugal e Espanha',
   }, { ficha: true });
   expect(primeiro).toBe('janela1_fim');
-  expect(restantes).toEqual({ lat: 'Fora de Portugal' });
+  expect(restantes).toEqual({ lat: 'Fora de Portugal e Espanha' });
   expect(porCampo).toEqual({
     janela1_fim: 'O fim tem de ser depois do início.',
     janela2_inicio: 'A janela 2 tem de começar depois do fim da janela 1.',

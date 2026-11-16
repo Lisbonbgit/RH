@@ -211,10 +211,12 @@ describe('moradaDoLugar', () => {
     expect(moradaDoLugar(so(comp('route', 'Rua Augusta'), comp('street_number', ''))).morada).toBe('Rua Augusta');
   });
 
-  test('o código postal só no formato 0000-000', () => {
+  test('o código postal só no formato 0000-000 (Portugal) ou 00000 (Espanha)', () => {
     expect(moradaDoLugar(so(comp('postal_code', '1100-048'))).codigo_postal).toBe('1100-048');
     expect(moradaDoLugar(so(comp('postal_code', ' 1100-048 '))).codigo_postal).toBe('1100-048');
-    for (const codigo of ['1100', '1100-04', '1100-0481', '11000-048', 'AB12-345', '1100 048', '', '١١٠٠-٠٤٨']) {
+    expect(moradaDoLugar(so(comp('postal_code', '28013'))).codigo_postal).toBe('28013');
+    expect(moradaDoLugar(so(comp('postal_code', ' 06001 '))).codigo_postal).toBe('06001');
+    for (const codigo of ['1100', '1100-04', '1100-0481', '11000-048', 'AB12-345', '1100 048', '', '١١٠٠-٠٤٨', '2801', '280130', '28 013', '２８０１３', '٠٦٠٠١']) {
       expect(moradaDoLugar(so(comp('postal_code', codigo))).codigo_postal).toBeNull();
     }
   });
@@ -422,12 +424,12 @@ describe.each([
     }
   });
 
-  test('o elemento é o da Google, só com a região pt', () => {
+  test('o elemento é o da Google, só com as regiões pt e es (desenho de 2026-11-13)', () => {
     const { registo, pesquisa } = montar();
     expect(registo.pesquisas).toHaveLength(1);
     expect(pesquisa.elemento).toBe(registo.pesquisas[0]);
-    expect(pesquisa.elemento.opcoes).toEqual({ includedRegionCodes: ['pt'] });
-    expect(pesquisa.elemento.includedRegionCodes).toEqual(['pt']);
+    expect(pesquisa.elemento.opcoes).toEqual({ includedRegionCodes: ['pt', 'es'] });
+    expect(pesquisa.elemento.includedRegionCodes).toEqual(['pt', 'es']);
     expect(Object.keys(pesquisa)).toEqual(['elemento', 'destruir']);
   });
 

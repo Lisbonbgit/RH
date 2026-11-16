@@ -30,8 +30,8 @@ Sem transações (o autónomo gravava tudo numa): as chaves gravam-se pela ordem
 dos `PADROES` (morada, lat, lng). Uma falha a meio responde 500 e deixa
 gravadas as anteriores; repetir o pedido acerta (os upserts são idempotentes).
 Dois admins a mudar o ponto ao mesmo tempo podem deixar a latitude de um e a
-longitude do outro — cada uma vista contra Portugal continental, por isso o
-ponto fica sempre lá dentro (diferença assumida, dossiê §5.9).
+longitude do outro — cada uma vista contra a caixa da área servida (`geo`),
+por isso o ponto fica sempre lá dentro (diferença assumida, dossiê §5.9).
 
 `em_vigor(base)` é a leitura única, partilhada com o `GET /config` (o centro
 do mapa, crm/config_mapa.py).

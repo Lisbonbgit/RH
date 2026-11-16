@@ -106,7 +106,7 @@ def documento_localizacao(lat, lng) -> dict:
     índice `2dsphere` usa (pré-filtro dos duplicados, T2.3), escritos SEMPRE
     juntos (plano §3) — na loja nova e no `$set` de uma alteração (T2.11).
 
-    Recebe as coordenadas já validadas (`validador_loja`: Portugal, 6 casas). O
+    Recebe as coordenadas já validadas (`validador_loja`: a área servida, 6 casas). O
     Mongo recusa gravar um `loc` fora do mundo (WriteError, T2.8): o que não for
     um número finito em [−90, 90] × [−180, 180] é `ValueError` antes disso.
     """

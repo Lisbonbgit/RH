@@ -274,7 +274,7 @@ export function criarClienteCrm({ pedir = (config) => instanciaCrm.request(confi
 
     // Morada sugerida do GPS (Geoapify pelo servidor): a inversa do ponto
     // (`pontoDeBias`) → `{rotulo, morada, codigo_postal, localidade, lat,
-    // lng}` ou `null` (422 fora de Portugal continental). Sem chave ou com a
+    // lng}` ou `null` (422 fora de Portugal e Espanha). Sem chave ou com a
     // Geoapify em baixo, 503 `morada_indisponivel`; sem rede, `sem_rede`
     // (como todas). A pesquisa de moradas é a da própria Google, no seletor
     // (`lugarGoogle.js`): não passa pelo servidor.

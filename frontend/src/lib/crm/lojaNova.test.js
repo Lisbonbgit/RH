@@ -160,7 +160,7 @@ test('respostaAoErro: o 422 separa os erros dos campos, o da localização e os 
     mensagem: 'Verifique os campos assinalados.',
     estado: 422,
     campos: {
-      nome: 'Indique o nome.', lat: 'Fora de Portugal', lng: 'Fora de Portugal', telefone: 'Telefone inválido.',
+      nome: 'Indique o nome.', lat: 'Fora de Portugal e Espanha', lng: 'Fora de Portugal e Espanha', telefone: 'Telefone inválido.',
       janela1_inicio: 'Hora inválida.', dias_fechada: 'Há dias repetidos.',
     },
   });
@@ -169,7 +169,7 @@ test('respostaAoErro: o 422 separa os erros dos campos, o da localização e os 
     alerta: 'Verifique os campos assinalados. Hora inválida. Há dias repetidos.',
     erros: { nome: 'Indique o nome.', telefone: 'Telefone inválido.' },
     primeiro: 'nome',
-    localizacao: 'Fora de Portugal',
+    localizacao: 'Fora de Portugal e Espanha',
   });
   const soLocalizacao = new ErroCrm({ codigo: 'validacao', mensagem: 'Verifique os campos assinalados.', estado: 422, campos: { origem_coords: 'Indique a origem das coordenadas.' } });
   expect(respostaAoErro(soLocalizacao)).toEqual({
@@ -185,17 +185,17 @@ test('respostaAoErro sem o seletor à vista (a ficha sem a correção aberta): o
     codigo: 'validacao',
     mensagem: 'Verifique os campos assinalados.',
     estado: 422,
-    campos: { lat: 'Fora de Portugal', notas: 'Notas a mais.', visita: 'Campo desconhecido.' },
+    campos: { lat: 'Fora de Portugal e Espanha', notas: 'Notas a mais.', visita: 'Campo desconhecido.' },
   });
   // Como o `mostrarValidacao` do autónomo: a mensagem do servidor, a da localização e as dos outros campos.
   expect(respostaAoErro(erro, { ficha: true, comSeletor: false })).toEqual({
     tipo: 'validacao',
-    alerta: 'Verifique os campos assinalados. Fora de Portugal Campo desconhecido.',
+    alerta: 'Verifique os campos assinalados. Fora de Portugal e Espanha Campo desconhecido.',
     erros: { notas: 'Notas a mais.' },
     primeiro: 'notas',
     localizacao: null,
   });
-  expect(respostaAoErro(erro, { ficha: true }).localizacao).toBe('Fora de Portugal'); // por omissão, com o seletor
+  expect(respostaAoErro(erro, { ficha: true }).localizacao).toBe('Fora de Portugal e Espanha'); // por omissão, com o seletor
   expect(respostaAoErro(erro, { ficha: true, comSeletor: true }).alerta).toBe('Verifique os campos assinalados. Campo desconhecido.');
 });
 
@@ -606,27 +606,27 @@ test('422: os erros junto aos campos, a mensagem do servidor por cima, e o foco 
   const m = await pronto();
   const pedido = await guardar(m);
   pedido.rejeitar(erroValidacao({
-    telefone: 'O telefone tem de ter 9 a 15 algarismos (aceita + e espaços).', codigo_postal: 'O código postal tem de ter o formato 0000-000.',
+    telefone: 'O telefone tem de ter 9 a 15 algarismos (aceita + e espaços).', codigo_postal: 'O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha).',
   }));
   await assentar();
   expect(m.vista().alerta).toBe('Verifique os campos assinalados.');
   expect(m.vista().erros).toEqual({
-    telefone: 'O telefone tem de ter 9 a 15 algarismos (aceita + e espaços).', codigo_postal: 'O código postal tem de ter o formato 0000-000.',
+    telefone: 'O telefone tem de ter 9 a 15 algarismos (aceita + e espaços).', codigo_postal: 'O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha).',
   });
   expect(m.focos).toEqual(['telefone']);
   expect(m.vista().guardar).toEqual({ ativo: true, texto: 'Guardar', falta: null }); // pode corrigir e guardar outra vez
   // Escrever no campo com erro tira o erro dele.
   m.ecra.mudarCampo('telefone', '912345678');
-  expect(m.vista().erros).toEqual({ codigo_postal: 'O código postal tem de ter o formato 0000-000.' });
+  expect(m.vista().erros).toEqual({ codigo_postal: 'O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha).' });
 });
 
-test('422 na localização (ex.: "Fora de Portugal"): o erro no seletor e o pino volta a soltar-se', async () => {
+test('422 na localização (ex.: "Fora de Portugal e Espanha"): o erro no seletor e o pino volta a soltar-se', async () => {
   const m = await pronto();
   const pedido = await guardar(m);
   m.seletor.length = 0;
-  pedido.rejeitar(erroValidacao({ lat: 'Fora de Portugal', lng: 'Fora de Portugal' }));
+  pedido.rejeitar(erroValidacao({ lat: 'Fora de Portugal e Espanha', lng: 'Fora de Portugal e Espanha' }));
   await assentar();
-  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal'], ['focar']]);
+  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal e Espanha'], ['focar']]);
   expect(m.focos).toEqual([]); // o foco vai para o seletor (Confirmar localização)
   expect(m.vista().guardar.ativo).toBe(false); // falta confirmar a localização outra vez
   expect(m.vista().alerta).toBe('Verifique os campos assinalados.');
@@ -785,7 +785,7 @@ test('depois de sair do ecrã: um erro que chega tarde, ou as regiões, também 
   const pedido = await guardar(m);
   const vistas = m.vistas.length;
   m.ecra.destruir();
-  pedido.rejeitar(erroValidacao({ lat: 'Fora de Portugal' }));
+  pedido.rejeitar(erroValidacao({ lat: 'Fora de Portugal e Espanha' }));
   pedidos(m, 'listarRegioes')[0].resolver(REGIOES);
   await assentar();
   expect(m.vistas).toHaveLength(vistas);
@@ -906,7 +906,7 @@ test('GPS: a morada sugerida preenche só os campos vazios e guarda com origem g
 
 test('a morada que a app pôs tira os erros desses campos', async () => {
   const m = await pronto();
-  (await guardar(m)).rejeitar(erroValidacao({ codigo_postal: 'O código postal tem de ter o formato 0000-000.', telefone: 'Telefone inválido.' }));
+  (await guardar(m)).rejeitar(erroValidacao({ codigo_postal: 'O código postal tem de ter o formato 0000-000 (Portugal) ou 00000 (Espanha).', telefone: 'Telefone inválido.' }));
   await assentar();
   m.ecra.escolherMorada(AUGUSTA_24);
   expect(m.vista().erros).toEqual({ telefone: 'Telefone inválido.' });

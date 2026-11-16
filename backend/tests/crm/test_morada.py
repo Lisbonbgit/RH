@@ -101,7 +101,7 @@ SEM_ACESSO = {"detail": {"codigo": "sem_acesso_crm", "mensagem": "Sem acesso ao 
 
 NUMERO_LAT = "A latitude tem de ser um número."
 NUMERO_LNG = "A longitude tem de ser um número."
-FORA = "Fora de Portugal"
+FORA = "Fora de Portugal e Espanha"
 
 RESULTADO = {
     "country_code": "pt",
@@ -121,6 +121,28 @@ SUGESTAO = {
     "localidade": "Lisboa",
     "lat": 38.70921,
     "lng": -9.13712,
+}
+
+# Um ponto em Espanha (desenho de 2026-11-13): `country_code` `es` e o código
+# postal espanhol passam.
+RESULTADO_ESPANHA = {
+    "country_code": "es",
+    "city": "Madrid",
+    "postcode": "28013",
+    "street": "Calle Mayor",
+    "housenumber": "1",
+    "lon": -3.70739,
+    "lat": 40.41553,
+    "formatted": "Calle Mayor 1, 28013 Madrid, España",
+}
+
+SUGESTAO_ESPANHA = {
+    "rotulo": "Calle Mayor 1, 28013 Madrid, España",
+    "morada": "Calle Mayor 1",
+    "codigo_postal": "28013",
+    "localidade": "Madrid",
+    "lat": 40.41553,
+    "lng": -3.70739,
 }
 
 PNG_1X1 = bytes.fromhex(
@@ -331,7 +353,7 @@ def test_sem_chave_do_servidor_a_inversa_da_503_sem_chamar_a_geoapify(sessao, mo
     assert cliente.geo.pedidos == []
 
 
-def test_sem_chave_um_ponto_fora_de_portugal_continua_a_dar_422(sessao, monkeypatch):
+def test_sem_chave_um_ponto_fora_da_area_continua_a_dar_422(sessao, monkeypatch):
     """O mesmo na inversa: primeiro o pedido, depois a chave."""
     monkeypatch.delenv(geoapify.VARIAVEL_CHAVE_SERVIDOR)
     cliente = sessao()
@@ -355,12 +377,22 @@ def test_sem_morada_valida_a_inversa_devolve_null(sessao):
     assert (r.status_code, r.text) == (200, "null")
 
 
-def test_a_inversa_aceita_os_limites_de_portugal_continental(sessao):
-    """`aInversaAceitaOsLimitesDePortugalContinental`."""
+def test_a_inversa_aceita_os_limites_da_area_servida(sessao):
+    """`aInversaAceitaOsLimitesDePortugalContinental`, com a caixa de 2026-11-13
+    (Portugal continental e Espanha peninsular)."""
     cliente = sessao(geo=GeoapifyFalsa.responde({"results": []}))
-    cliente.get(INVERSA_URL, params=_inversa("36.8", "-6.1"))
-    cliente.get(INVERSA_URL, params=_inversa("42.2", "-9.6"))
-    assert cliente.geo.urls == [url_inversa(BASE, CHAVE, 36.8, -6.1), url_inversa(BASE, CHAVE, 42.2, -9.6)]
+    cliente.get(INVERSA_URL, params=_inversa("35.9", "3.4"))
+    cliente.get(INVERSA_URL, params=_inversa("43.8", "-9.6"))
+    assert cliente.geo.urls == [url_inversa(BASE, CHAVE, 35.9, 3.4), url_inversa(BASE, CHAVE, 43.8, -9.6)]
+
+
+def test_a_inversa_aceita_um_ponto_em_espanha(sessao):
+    """Desenho de 2026-11-13: Madrid cabe na caixa, a Geoapify é chamada e a
+    morada espanhola (país `es`, código postal 00000) é devolvida."""
+    cliente = sessao(geo=GeoapifyFalsa.responde({"results": [RESULTADO_ESPANHA]}))
+    r = cliente.get(INVERSA_URL, params=_inversa("40.4168", "-3.7038"))
+    assert (r.status_code, r.json()) == (200, SUGESTAO_ESPANHA)
+    assert cliente.geo.urls == [url_inversa(BASE, CHAVE, 40.4168, -3.7038)]
 
 
 @pytest.mark.parametrize(
@@ -375,8 +407,8 @@ def test_a_inversa_aceita_os_limites_de_portugal_continental(sessao):
         ({"lat[]": "38.7075", "lng": "-9.1364"}, {"lat": NUMERO_LAT}),
         ({"lat": "91", "lng": "-9.1364"}, {"lat": FORA}),
         ({"lat": "32.6669", "lng": "-16.9241"}, {"lat": FORA, "lng": FORA}),
-        ({"lat": "40.4168", "lng": "-3.7038"}, {"lng": FORA}),
-        ({"lat": "42.2001", "lng": "-8.5"}, {"lat": FORA}),
+        ({"lat": "48.8566", "lng": "2.3522"}, {"lat": FORA}),
+        ({"lat": "43.8001", "lng": "-8.5"}, {"lat": FORA}),
         # Correções do plano, linha "T2.15": `lat=1e2` dá 422 na inversa.
         ({"lat": "1e2", "lng": "-9.1364"}, {"lat": NUMERO_LAT}),
         ({"lat": "nan", "lng": "inf"}, {"lat": NUMERO_LAT, "lng": NUMERO_LNG}),
@@ -395,16 +427,16 @@ def test_a_inversa_aceita_os_limites_de_portugal_continental(sessao):
         ({"lat": "٣٨.٧", "lng": "-9.1364"}, {"lat": NUMERO_LAT}),
     ],
     ids=["sem ponto", "sem latitude", "longitude vazia", "latitude com letras", "notação científica",
-         "vírgula decimal", "lista (lat[]=…)", "latitude acima de 90", "Madeira", "Madrid",
+         "vírgula decimal", "lista (lat[]=…)", "latitude acima de 90", "Madeira", "Paris",
          "logo a norte da caixa", "1e2", "nan e inf", "-0", "longitude com letras",
          "quatro algarismos que davam um ponto em Portugal", "quatro algarismos", "quebra de linha no fim",
          "sem longitude", "espaço à frente", "-Infinity", "sinal +", "ponto sem casas", "sem a parte inteira",
          "algarismos árabes"],
 )
-def test_um_ponto_invalido_ou_fora_de_portugal_na_inversa_da_422_sem_chamar_a_geoapify(sessao, parametros, campos):
+def test_um_ponto_invalido_ou_fora_da_area_na_inversa_da_422_sem_chamar_a_geoapify(sessao, parametros, campos):
     """`umPontoInvalidoOuForaDePortugalNaInversaDa422SemChamarAGeoapify`: o
-    ponto tem de estar em Portugal continental, o único sítio onde pode
-    ficar uma loja. Os erros vêm pela ordem lat, lng. Os últimos casos são
+    ponto tem de estar em Portugal continental ou Espanha peninsular, os
+    únicos sítios onde pode ficar uma loja. Os erros vêm pela ordem lat, lng. Os últimos casos são
     do regex `NUMERO` (^-?[0-9]{1,3}(\\.[0-9]+)?$, só algarismos ASCII e sem
     a quebra de linha que o `$` do Python aceitava)."""
     cliente = sessao()
@@ -1148,7 +1180,7 @@ def test_a_inversa_devolve_a_morada_do_ponto(rui):
     "consulta, campos",
     [("lat=abc&lng=-9.1364", {"lat": NUMERO_LAT}), ("lng=-9.1364", {"lat": NUMERO_LAT}),
      ("lat=95&lng=-9.1364", {"lat": FORA})],
-    ids=["latitude com letras", "sem latitude", "latitude fora de Portugal"],
+    ids=["latitude com letras", "sem latitude", "latitude fora da área servida"],
 )
 def test_uma_latitude_invalida_na_inversa_da_422_sem_chamar_a_geoapify(rui, consulta, campos):
     """`umaLatitudeInvalidaNaInversaDa422SemChamarAGeoapify`."""

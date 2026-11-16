@@ -476,16 +476,17 @@ test('confirmar o ponto sem o mexer não é uma alteração; "Alterar localizaç
   expect(m.vista().guardar).toEqual(A_CONFIRMAR);
 });
 
-test('o ponto fora de Portugal (422): o erro no mapa e o pino volta a soltar-se', async () => {
+test('o ponto fora de Portugal e Espanha (422): o erro no mapa e o pino volta a soltar-se', async () => {
+  // Paris: Madrid cabe na caixa desde 2026-11-13 (desenho das lojas em Espanha).
   const m = await carregada();
   m.ecra.abrirCorrecao();
-  m.ecra.mudarPonto({ lat: 40.4168, lng: -3.7038, origem_coords: 'pin_manual', precisao_m: null });
+  m.ecra.mudarPonto({ lat: 48.8566, lng: 2.3522, origem_coords: 'pin_manual', precisao_m: null });
   m.ecra.guardar();
   m.seletor.length = 0;
   await falhar(m, 'alterarDefinicoes', erroValidacao({
-    fabrica_lat: 'Fora de Portugal continental.', fabrica_lng: 'Fora de Portugal continental.',
+    fabrica_lat: 'Fora de Portugal e Espanha', fabrica_lng: 'Fora de Portugal e Espanha',
   }));
-  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal continental.'], ['focar']]);
+  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal e Espanha'], ['focar']]);
   expect(m.vista().guardar).toEqual(A_CONFIRMAR);
   expect(m.vista().erroPonto).toBe(null);
   expect(m.focos).toEqual([]);
@@ -509,9 +510,9 @@ test('o ponto e a morada com erro: os dois erros, e o foco na morada', async () 
   m.ecra.guardar();
   m.seletor.length = 0;
   await falhar(m, 'alterarDefinicoes', erroValidacao({
-    fabrica_morada: 'A morada tem no máximo 255 caracteres.', fabrica_lat: 'Fora de Portugal continental.',
+    fabrica_morada: 'A morada tem no máximo 255 caracteres.', fabrica_lat: 'Fora de Portugal e Espanha',
   }));
-  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal continental.']]);
+  expect(m.seletor).toEqual([['desconfirmar'], ['mostrarErro', 'Fora de Portugal e Espanha']]);
   expect(m.vista().erroMorada).toBe('A morada tem no máximo 255 caracteres.');
   expect(m.focos).toEqual(['morada']);
 });

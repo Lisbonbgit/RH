@@ -48,8 +48,9 @@ const TIPOS_LOCALIDADE = Object.freeze([
   'administrative_area_level_3',
   'administrative_area_level_2',
 ]);
-// Como no servidor (`crm/servicos/geoapify.py`): só o código postal completo.
-const CODIGO_POSTAL = /^[0-9]{4}-[0-9]{3}$/;
+// Como no servidor (`crm/servicos/geoapify.py`, que usa a regra de `campos_loja.py`): só o código postal
+// completo, 0000-000 (Portugal) ou 00000 (Espanha).
+const CODIGO_POSTAL = /^(?:[0-9]{4}-[0-9]{3}|[0-9]{5})$/;
 
 const eObjeto = (valor) => valor !== null && typeof valor === 'object';
 
@@ -89,7 +90,7 @@ function componente(componentes, tipo) {
 // já a conhece): {rotulo, morada, codigo_postal, localidade}.
 //  - rotulo: a morada da Google por extenso, aparada (sem ela, null; o resto na mesma);
 //  - morada: a rua com o número de polícia ("Rua Augusta 24"), só a rua sem número, null sem rua;
-//  - codigo_postal: só no formato 0000-000;
+//  - codigo_postal: só no formato 0000-000 (Portugal) ou 00000 (Espanha);
 //  - localidade: a primeira de TIPOS_LOCALIDADE que o lugar tiver.
 export function moradaDoLugar(lugar) {
   const objeto = eObjeto(lugar);
@@ -138,7 +139,8 @@ export async function lugarDaPesquisa(google, previsao) {
 
 // --- A pesquisa da Google ---------------------------------------------------------------------------
 
-// O elemento de pesquisa da própria Google (GA), só com lugares de Portugal. A pessoa escreve nele e a
+// O elemento de pesquisa da própria Google (GA), só com lugares de Portugal e de Espanha (as regiões `pt` e
+// `es`, desde 2026-11-13, a pedido do dono; o servidor é que recusa as ilhas). A pessoa escreve nele e a
 // Google mostra as sugestões e gere a sessão de faturação; o CRM só ouve três eventos:
 //  - ao focar, as sugestões passam a preferir a zona à vista no mapa (`obterLimites()`, ou nenhuma);
 //  - 'gmp-select' (escolheu uma sugestão) → `lugarDaPesquisa` → `aoEscolher({id, lat, lng, morada})`;
@@ -155,7 +157,7 @@ export function criarPesquisaLugar({ google, aoEscolher, aoFalhar, obterLimites,
   const Pesquisa = google?.maps?.places?.PlaceAutocompleteElement;
   if (typeof Pesquisa !== 'function') return { elemento: null, destruir() {} };
 
-  const elemento = new Pesquisa({ includedRegionCodes: ['pt'] });
+  const elemento = new Pesquisa({ includedRegionCodes: ['pt', 'es'] });
   let ativa = true;
   let escolha = 0;
 

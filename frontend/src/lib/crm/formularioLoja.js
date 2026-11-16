@@ -41,7 +41,9 @@ export const FASE_INICIAL = 'potencial';
 export const ROTULO_FASE = 'Fase';
 export const ROTULO_HORARIO = 'Horário de receção';
 export const ROTULO_DIAS = 'Dias fechada';
-export const TEXTO_SEM_HORARIO = 'Sem horário, a loja recebe a qualquer hora do dia de trabalho.';
+// As horas do CRM (rota, janelas, dias) são sempre as de Portugal; a frase lembra-o às lojas em Espanha
+// (desenho de 2026-11-13: não se converte por país).
+export const TEXTO_SEM_HORARIO = 'Sem horário, a loja recebe a qualquer hora do dia de trabalho. As horas são as de Portugal, também para lojas em Espanha.';
 export const VALOR_SEM_REGIAO = 'sem';
 export const TEXTO_SEM_REGIAO = 'Sem região';
 export const ROTULO_CONSUMO_MARCAS = 'Consumo e marcas';
@@ -70,7 +72,7 @@ export const CAMPOS = Object.freeze({
   pessoa_contacto: Object.freeze({ rotulo: 'Pessoa de contacto', tipo: 'text', maxLength: 100, autoComplete: 'off' }),
   morada: Object.freeze({ rotulo: 'Morada', tipo: 'text', maxLength: 255, autoComplete: 'off' }),
   codigo_postal: Object.freeze({
-    rotulo: 'Código postal', tipo: 'text', maxLength: 8, placeholder: '0000-000', autoComplete: 'off',
+    rotulo: 'Código postal', tipo: 'text', maxLength: 8, placeholder: '0000-000 ou 00000', autoComplete: 'off',
   }),
   localidade: Object.freeze({ rotulo: 'Localidade', tipo: 'text', maxLength: 100, autoComplete: 'off' }),
   // Só na ficha (2026-10-13). O servidor normaliza-os ao guardar (`campos_loja.py`: "@nome" → o endereço do

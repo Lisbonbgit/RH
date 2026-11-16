@@ -21,7 +21,7 @@
 //    (plano do mapa Google, G17).
 //  - Guardar envia só o que mudou: a morada, e o ponto inteiro (latitude e
 //    longitude, com as 6 casas com que se guardam; o servidor recusa uma sem a
-//    outra). Um ponto fora de Portugal continental (422) mostra o erro no mapa
+//    outra). Um ponto fora de Portugal e Espanha (422) mostra o erro no mapa
 //    e solta o pino outra vez. Enquanto grava, a morada e o ponto ficam
 //    desativados (a resposta volta a preenchê-los). "Dados da fábrica
 //    guardados." é um aviso (toast, `aoAvisar`).

@@ -553,8 +553,8 @@ INVALIDAS = [
         "lng": "Coloque o pino no mapa.",
         "origem_coords": "Indique a origem das coordenadas.",
     }),
-    ("fora de Portugal (Madeira)", _minima(lat=32.65, lng=-16.9), {
-        "lat": "Fora de Portugal", "lng": "Fora de Portugal",
+    ("fora de Portugal e Espanha (Madeira)", _minima(lat=32.65, lng=-16.9), {
+        "lat": "Fora de Portugal e Espanha", "lng": "Fora de Portugal e Espanha",
     }),
     ("GPS impreciso", _minima(origem_coords="gps", precisao_m=80), {
         "precisao_m": "Localização imprecisa — ajuste o pino",

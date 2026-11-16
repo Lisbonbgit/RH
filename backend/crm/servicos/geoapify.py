@@ -25,16 +25,19 @@ preenche a loja.
 - morada: a rua com o número de polícia ("Rua Augusta 24"). Sem rua fica
   `None`: o `address_line1` pode ser o nome de um sítio, e o nome e o
   telefone das lojas são sempre escritos pela pessoa (dossiê §0 e §5.15).
-- codigo_postal: só no formato 0000-000 (a Geoapify às vezes só traz os 4
-  primeiros algarismos).
+- codigo_postal: só no formato 0000-000 (Portugal) ou 00000 (Espanha; a
+  regra é a de `campos_loja.CODIGO_POSTAL`). A Geoapify às vezes só traz os
+  4 primeiros algarismos de um português, que ficam de fora.
 - localidade: city, ou town, ou village, ou county.
 - lat/lng: sempre `float` (um inteiro do JSON também).
 - Ficam de fora os resultados sem coordenadas, sem rótulo, de outro país ou
-  fora de Portugal continental (a carrinha não serve as ilhas; a loja não se
-  poderia gravar).
+  fora da caixa de Portugal continental e Espanha peninsular (`geo`; a
+  carrinha não serve as ilhas; a loja não se poderia gravar).
 
 Fidelidade ao PHP (conferida no PHP 8.4.26; dossiê §8):
 
+- o país é `pt` ou `es` (desde 2026-11-13, lojas em Espanha; o PHP só
+  aceitava `pt`), comparado como o PHP comparava;
 - os textos aparam-se com o `trim()` do PHP, que só tira
   `" \\t\\n\\r\\0\\x0B"`, e não com o `texto.aparar` das escritas (que tira
   também os espaços Unicode e o U+FEFF): um rótulo com um espaço sem quebra
@@ -42,7 +45,7 @@ Fidelidade ao PHP (conferida no PHP 8.4.26; dossiê §8):
   passa pelo validador, que apara;
 - o país compara-se com o `strtolower` do PHP, que só mexe no ASCII;
 - uma coordenada só conta se for um número do JSON (nunca um bool, um texto,
-  NaN ou infinito) e estiver na caixa de Portugal continental;
+  NaN ou infinito) e estiver na caixa da área servida (`geo`);
 - um `results` que seja um objeto JSON percorre-se pelos valores (o
   `json_decode(…, true)` do PHP fazia dele um array); uma resposta que não
   seja um objeto não tem resultados.
@@ -69,21 +72,23 @@ import asyncio
 import json
 import logging
 import os
-import re
 from typing import Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
 import httpx
 
+from crm.dominio.campos_loja import CODIGO_POSTAL
 from crm.dominio.geo import contem_latitude, contem_longitude
 from crm.dominio.numeros import arredondar
 
 LOCALIDADE = ("city", "town", "village", "county")
 
+# Os `country_code` da área servida (geo.py): Portugal e, desde 2026-11-13,
+# Espanha. A caixa das coordenadas é que deixa as ilhas de fora.
+PAISES_SERVIDOS = ("pt", "es")
+
 # Os caracteres que o trim() do PHP tira sem segundo argumento.
 _TRIM_DO_PHP = " \t\n\r\x00\x0b"
-
-_CODIGO_POSTAL = re.compile(r"[0-9]{4}-[0-9]{3}")
 
 
 def url_inversa(url_base: str, chave: str, lat: float, lng: float) -> str:
@@ -147,9 +152,9 @@ def _normalizar(resultado: Dict) -> Optional[Dict]:
 
     # O contem_* só aceita números do JSON (o is_int || is_float do PHP, sem
     # bool, NaN nem infinito, que de qualquer modo ficavam fora da caixa).
-    em_portugal = contem_latitude(lat) and contem_longitude(lng) and pais is not None and _e_pt(pais)
+    na_area = contem_latitude(lat) and contem_longitude(lng) and pais is not None and _e_pais_servido(pais)
 
-    if not em_portugal or rotulo is None:
+    if not na_area or rotulo is None:
         return None
 
     return {
@@ -162,10 +167,11 @@ def _normalizar(resultado: Dict) -> Optional[Dict]:
     }
 
 
-def _e_pt(pais: str) -> bool:
-    """`strtolower($pais) === 'pt'`: o strtolower do PHP só mexe no ASCII, e
-    um carácter que não seja ASCII nunca dá "pt"."""
-    return pais.isascii() and pais.lower() == "pt"
+def _e_pais_servido(pais: str) -> bool:
+    """`in_array(strtolower($pais), ['pt', 'es'], true)`: o strtolower do PHP
+    só mexe no ASCII, e um carácter que não seja ASCII ("és", "ＰＴ") nunca dá
+    um dos `PAISES_SERVIDOS`."""
+    return pais.isascii() and pais.lower() in PAISES_SERVIDOS
 
 
 def _morada(resultado: Dict) -> Optional[str]:
@@ -181,7 +187,7 @@ def _morada(resultado: Dict) -> Optional[str]:
 def _codigo_postal(valor) -> Optional[str]:
     codigo = _texto(valor)
 
-    return codigo if codigo is not None and _CODIGO_POSTAL.fullmatch(codigo) else None
+    return codigo if codigo is not None and CODIGO_POSTAL.fullmatch(codigo) else None
 
 
 def _localidade(resultado: Dict) -> Optional[str]:

@@ -83,7 +83,7 @@ NORMALIZADO = {
 
 CHAVES_NORMALIZADO = ["rotulo", "morada", "codigo_postal", "localidade", "lat", "lng"]
 
-CODIGO_POSTAL = re.compile(r"[0-9]{4}-[0-9]{3}")
+CODIGO_POSTAL = re.compile(r"[0-9]{4}-[0-9]{3}|[0-9]{5}")
 
 
 def _parametros(url):
@@ -339,6 +339,12 @@ def test_a_morada_e_a_rua_com_o_numero_de_policia(alteracoes, esperada):
         ("１１００-０４８", None),
         (1100, None),
         (None, None),
+        ("28001", "28001"),
+        (" 06001 ", "06001"),
+        ("2800", None),
+        ("280010", None),
+        ("28 001", None),
+        ("２８００１", None),
     ],
     ids=[
         "completo",
@@ -352,10 +358,17 @@ def test_a_morada_e_a_rua_com_o_numero_de_policia(alteracoes, esperada):
         "algarismos de largura total",
         "número",
         "não vem",
+        "espanhol (Madrid; 2026-11-13)",
+        "espanhol com espaços nas pontas",
+        "espanhol com 4 algarismos",
+        "espanhol com 6 algarismos",
+        "espanhol com espaço no meio",
+        "espanhol em largura total",
     ],
 )
-def test_o_codigo_postal_so_passa_com_o_formato_0000_000(codigo, esperado):
-    """`oCodigoPostalSoPassaComOFormato0000000`."""
+def test_o_codigo_postal_so_passa_com_o_formato_0000_000_ou_00000(codigo, esperado):
+    """`oCodigoPostalSoPassaComOFormato0000000`, mais o formato espanhol
+    (desenho de 2026-11-13; a regra é a de `campos_loja.CODIGO_POSTAL`)."""
     assert normalizar_autocomplete(_resposta(_resultado(postcode=codigo)))[0]["codigo_postal"] == esperado
 
 
@@ -397,13 +410,14 @@ def test_a_localidade_vem_da_city_town_village_ou_county(alteracoes, esperada):
         {"lon": None},
         {"lat": "38.70921"},
         {"lon": True},
-        # Badajoz fica dentro da caixa de Portugal continental: conta o country_code.
-        {"country_code": "es", "lat": 38.8794, "lon": -6.9707},
+        # Biarritz fica dentro da caixa (a faixa do sul de França que ela apanha): conta o country_code.
+        {"country_code": "fr", "lat": 43.4832, "lon": -1.5586},
         {"country_code": None},
         {"country_code": 351},
         # A carrinha não serve as ilhas (plano §9 do autónomo): a loja não se poderia gravar.
         {"lat": 32.6669, "lon": -16.9241},
         {"lat": 37.7412, "lon": -25.6756},
+        {"country_code": "es", "lat": 28.1235, "lon": -15.4363},
         {"formatted": None},
         {"formatted": "  "},
     ],
@@ -412,18 +426,52 @@ def test_a_localidade_vem_da_city_town_village_ou_county(alteracoes, esperada):
         "sem lon",
         "lat em texto",
         "lon booleano",
-        "Espanha, junto à fronteira",
+        "França, dentro da caixa",
         "sem country_code",
         "country_code que não é texto",
         "Madeira",
         "Açores",
+        "Espanha, nas Canárias (fora da caixa)",
         "sem formatted",
         "formatted vazio",
     ],
 )
-def test_ignora_resultados_sem_coordenadas_fora_de_portugal_ou_sem_rotulo(alteracoes):
-    """`ignoraResultadosSemCoordenadasForaDePortugalOuSemRotulo`."""
+def test_ignora_resultados_sem_coordenadas_fora_de_portugal_e_espanha_ou_sem_rotulo(alteracoes):
+    """`ignoraResultadosSemCoordenadasForaDePortugalOuSemRotulo`, com a área
+    servida de 2026-11-13 (Portugal continental e Espanha peninsular)."""
     assert normalizar_autocomplete(_resposta(_resultado(**alteracoes))) == []
+
+
+# Um resultado em Espanha, como a Geoapify o devolve (desenho de 2026-11-13).
+RESULTADO_ESPANHA = {
+    "country_code": "es",
+    "city": "Madrid",
+    "postcode": "28013",
+    "street": "Calle Mayor",
+    "housenumber": "1",
+    "lon": -3.70739,
+    "lat": 40.41553,
+    "formatted": "Calle Mayor 1, 28013 Madrid, España",
+    "address_line1": "Calle Mayor 1",
+}
+
+NORMALIZADO_ESPANHA = {
+    "rotulo": "Calle Mayor 1, 28013 Madrid, España",
+    "morada": "Calle Mayor 1",
+    "codigo_postal": "28013",
+    "localidade": "Madrid",
+    "lat": 40.41553,
+    "lng": -3.70739,
+}
+
+
+@pytest.mark.parametrize("pais", ["es", "ES", " Es "], ids=["minúsculas", "maiúsculas", "misto com espaços"])
+def test_aceita_um_resultado_em_espanha(pais):
+    """Desenho de 2026-11-13: `country_code` `es`, dentro da caixa, com o código
+    postal espanhol. A comparação é a mesma do `pt` (ASCII, minúsculas)."""
+    resultado = {**RESULTADO_ESPANHA, "country_code": pais}
+
+    _mesmo(normalizar_autocomplete(_resposta(resultado)), [NORMALIZADO_ESPANHA])
 
 
 def test_aceita_o_country_code_em_maiusculas():
@@ -476,9 +524,9 @@ def test_a_resposta_gravada_da_pesquisa_da_rua_augusta():
 
 def test_normalizar_inversa_devolve_o_primeiro_resultado_valido():
     """`normalizarInversaDevolveOPrimeiroResultadoValido`."""
-    espanha = _resultado(country_code="es", formatted="Calle Mayor, Badajoz, España")
+    franca = _resultado(country_code="fr", formatted="Rue Mazagran, Biarritz, France")
 
-    _mesmo(normalizar_inversa(_resposta(espanha, _resultado())), NORMALIZADO)
+    _mesmo(normalizar_inversa(_resposta(franca, _resultado())), NORMALIZADO)
 
 
 def test_normalizar_inversa_com_varios_validos_fica_com_o_primeiro():
@@ -571,11 +619,13 @@ def test_as_respostas_gravadas_estao_marcadas_para_regravar_e_sem_chave():
         {"lat": 10**400},
         {"lat": [38.70921]},
         {"lat": {"valor": 38.70921}},
-        {"lat": 42.2000001},
+        {"lat": 43.8000001},
         {"lat": 0},
         {"country_code": "pt "},
         {"country_code": "ＰＴ"},
         {"country_code": "p"},
+        {"country_code": "és"},
+        {"country_code": "esp"},
         {"country_code": True},
         {"formatted": 7},
         {"formatted": ["Rua Augusta"]},
@@ -595,6 +645,8 @@ def test_as_respostas_gravadas_estao_marcadas_para_regravar_e_sem_chave():
         "country_code com espaço sem quebra (o trim do PHP não o tira)",
         "country_code em largura total (o strtolower do PHP só mexe no ASCII)",
         "country_code incompleto",
+        "country_code com acento (não é ASCII, nem com o strtolower do PHP)",
+        "country_code com três letras",
         "country_code booleano",
         "formatted que é um número",
         "formatted numa lista",
@@ -624,8 +676,8 @@ def test_ignora_tambem_as_armadilhas_do_python(alteracoes):
         ({"postcode": "1100-048 "}, "codigo_postal", None),
         ({"postcode": "1100-048 "}, "codigo_postal", None),
         ({"city": " ", "town": "Sintra"}, "localidade", " "),
-        ({"lat": 42.2, "lon": -6.1}, "lat", 42.2),
-        ({"lat": 36.8, "lon": -9.6}, "lng", -9.6),
+        ({"lat": 43.8, "lon": 3.4}, "lat", 43.8),
+        ({"lat": 35.9, "lon": -9.6}, "lng", -9.6),
     ],
     ids=[
         "country_code com espaços nas pontas",
@@ -642,8 +694,8 @@ def test_ignora_tambem_as_armadilhas_do_python(alteracoes):
         "código postal com espaço sem quebra no fim",
         "código postal com separador de linha no fim",
         "city só com um espaço sem quebra não passa à seguinte",
-        "canto nordeste da caixa de Portugal",
-        "canto sudoeste da caixa de Portugal",
+        "canto nordeste da caixa (Portugal continental e Espanha peninsular)",
+        "canto sudoeste da caixa",
     ],
 )
 def test_os_textos_seguem_o_trim_e_o_strtolower_do_php(alteracoes, campo, esperado):

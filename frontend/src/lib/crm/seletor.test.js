@@ -969,14 +969,14 @@ test('a localização inicial com a origem google (passageira) também só se co
 
 // --- Erros, desconfirmar e foco ---------------------------------------------------------------------
 
-test('mostrarErro (ex.: 422 "Fora de Portugal") aparece junto ao mapa; colocar outro pino limpa-o', () => {
+test('mostrarErro (ex.: 422 "Fora de Portugal e Espanha") aparece junto ao mapa; colocar outro pino limpa-o', () => {
   const { seletor, mapa } = preparar();
   tocar(mapa(), 38.71, -9.14);
-  seletor.mostrarErro('Fora de Portugal');
-  expect(seletor.vista.erro).toBe('Fora de Portugal');
+  seletor.mostrarErro('Fora de Portugal e Espanha');
+  expect(seletor.vista.erro).toBe('Fora de Portugal e Espanha');
   tocar(mapa(), 38.72, -9.15);
   expect(seletor.vista.erro).toBeNull();
-  seletor.mostrarErro('Fora de Portugal');
+  seletor.mostrarErro('Fora de Portugal e Espanha');
   seletor.limparErro();
   expect(seletor.vista.erro).toBeNull();
 });
@@ -1068,7 +1068,7 @@ test('depois de destruir nada muda nem avisa (iniciar, colocar, confirmar, alter
   m.seletor.alterar();
   m.seletor.desconfirmar();
   m.seletor.confirmar();
-  m.seletor.mostrarErro('Fora de Portugal');
+  m.seletor.mostrarErro('Fora de Portugal e Espanha');
   m.seletor.limparErro();
   m.seletor.focar();
   m.seletor.redimensionar();
@@ -1447,10 +1447,10 @@ test('morada sugerida indisponível (503 ou sem rede): a mensagem, e o pino conf
   }
 });
 
-test('ponto fora de Portugal (422): sem morada sugerida (o erro aparece ao guardar)', async () => {
+test('ponto fora de Portugal e Espanha (422): sem morada sugerida (o erro aparece ao guardar)', async () => {
   const m = preparar({ gps: true });
   await gps(m, 38.7075, -9.1364, 12);
-  inversas(m)[0].rejeitar({ codigo: 'validacao', mensagem: 'Fora de Portugal', campos: { lat: 'Fora de Portugal' } });
+  inversas(m)[0].rejeitar({ codigo: 'validacao', mensagem: 'Fora de Portugal e Espanha', campos: { lat: 'Fora de Portugal e Espanha' } });
   await esvaziar();
   expect(m.seletor.vista.moradaSugerida).toBeNull();
 });
@@ -1955,7 +1955,7 @@ test('nenhum dado do negócio (nem a morada da Google dele) chega à vista, ao e
 
 // --- A pesquisa da Google (G11) ---------------------------------------------------------------------
 
-test('iniciar cria a pesquisa da Google, só com lugares de Portugal, e a vista mostra-a ({ativa, elemento})', () => {
+test('iniciar cria a pesquisa da Google, só com lugares de Portugal e Espanha, e a vista mostra-a ({ativa, elemento})', () => {
   const { seletor, registo, elemento } = preparar({ iniciar: false });
   expect(seletor.vista.pesquisa).toEqual({ ativa: false, elemento: null });
   expect(registo.pesquisas.length).toBe(0); // a pesquisa nasce com o mapa
@@ -1964,7 +1964,7 @@ test('iniciar cria a pesquisa da Google, só com lugares de Portugal, e a vista 
   const [criada] = registo.pesquisas;
   expect(seletor.vista.pesquisa.ativa).toBe(true);
   expect(seletor.vista.pesquisa.elemento).toBe(criada);
-  expect(criada.opcoes).toEqual({ includedRegionCodes: ['pt'] });
+  expect(criada.opcoes).toEqual({ includedRegionCodes: ['pt', 'es'] });
   seletor.iniciar(elemento); // já iniciado: a mesma
   expect(registo.pesquisas.length).toBe(1);
 });
