@@ -8,7 +8,7 @@ No fim, a loja passa a ter:
 - o **talão do cliente** a sair na impressora do balcão sempre que se cobra;
 - a **ficha do pedido** a sair na impressora da cozinha;
 - o **Z** a sair quando se fecha a caixa;
-- a **gaveta a abrir** pelo botão «Abrir Gaveta»;
+- a **gaveta a abrir** pelo botão «Gaveta», ao lado do «Caixa»;
 - o botão **«Imprimir»** de uma fatura antiga a dar segunda via.
 
 ---
@@ -162,7 +162,7 @@ Isto é o que confirma que a cadeia toda funciona, e não só a impressora:
    poucos segundos. **A cozinha não recebe nada aqui**, e não é avaria: a
    ficha da cozinha é sempre do botão do passo 2 — senão uma conta dividida
    por três mandava três fichas do mesmo copo.
-4. No menu **Caixa → Abrir Gaveta**: a gaveta tem de abrir.
+4. Tocar em **Gaveta**, ao lado do **Caixa**: a gaveta tem de abrir.
 5. No separador **Faturação**, abrir essa fatura e carregar em **Imprimir**:
    tem de sair a segunda via, igual à primeira.
 6. Se a venda foi mesmo real, emitir uma **nota de crédito** para a anular.
@@ -178,7 +178,7 @@ Isto é o que confirma que a cadeia toda funciona, e não só a impressora:
 - Se ele **saltar para a frente a vermelho**, é porque não consegue falar com
   o servidor. Ver a internet da loja. **Os talões não se perdem** — ficam à
   espera no servidor e saem quando a ligação voltar.
-- No POS, por baixo do botão **Abrir Gaveta**, aparece um aviso quando há
+- No POS, dentro do menu **Caixa**, aparece um aviso quando há
   papéis à espera ou quando algum não chegou mesmo a sair.
 - Esse aviso **desliga-se em «Já vi os papéis que falharam»**, no mesmo menu,
   depois de os reimprimir pelo separador Faturação. Não apaga nem resolve

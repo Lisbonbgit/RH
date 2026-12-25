@@ -1,7 +1,7 @@
-"""**A gaveta abre com UM toque, ao lado do «Caixa».**
+"""**A gaveta abre com UM toque, ao lado do «Caixa» — e só aí.**
 
-Pedido do dono. O «Abrir Gaveta» do menu Caixa pedia dois toques e continua lá;
-o botão da barra chama a mesma função. O que se prova é o que o toque FAZ.
+Pedido do dono. O «Abrir Gaveta» do menu Caixa pedia dois toques; com o botão da
+barra a funcionar, mandou-o tirar. O que se prova é o que o toque FAZ.
 """
 import json
 
@@ -32,7 +32,7 @@ def _toca(tmp_path, nome, toques=1, ha_programa=True):
         "for (let i = 0; i < %d; i += 1) {" % toques,
         "  await act(async () => { botao().click(); });",
         "}",
-        "process.stdout.write(JSON.stringify({ avisos,",
+        "process.stdout.write(JSON.stringify({ avisos, ecra: alvo.textContent,",
         "  pedidos: pedidos.filter((p) => p.url.endsWith('/pos/impressao/gaveta')).length }));",
         "process.exit(0);",
     ])
@@ -43,11 +43,13 @@ def _toca(tmp_path, nome, toques=1, ha_programa=True):
 
 
 def test_um_toque_pede_a_gaveta_ao_servidor(tmp_path):
-    assert _toca(tmp_path, "um") == {"avisos": [], "pedidos": 1}
+    saida = _toca(tmp_path, "um")
+    assert (saida["pedidos"], saida["avisos"]) == (1, [])
 
 
 def test_dois_toques_seguidos_so_a_abrem_uma_vez(tmp_path):
-    assert _toca(tmp_path, "dois", toques=2) == {"avisos": [], "pedidos": 1}
+    saida = _toca(tmp_path, "dois", toques=2)
+    assert (saida["pedidos"], saida["avisos"]) == (1, [])
 
 
 def test_sem_programa_de_impressao_o_toque_DIZ_porque_nao_abre(tmp_path):
@@ -56,3 +58,10 @@ def test_sem_programa_de_impressao_o_toque_DIZ_porque_nao_abre(tmp_path):
     saida = _toca(tmp_path, "sem-programa", ha_programa=False)
     assert saida["pedidos"] == 0
     assert "programa de impressão" in saida["avisos"][0]
+
+
+def test_o_menu_caixa_ja_nao_a_tem(tmp_path):
+    """Nestes testes o menu monta-se sempre aberto: o que lá estiver, lê-se."""
+    ecra = _toca(tmp_path, "menu", toques=0)["ecra"]
+    assert "Ponto de Caixa" in ecra and "Fechar Caixa" in ecra, ecra
+    assert "Abrir Gaveta" not in ecra, ecra

@@ -911,12 +911,12 @@ async def pagina_de_teste(
 
 @router.post("/pos/impressao/gaveta")
 async def abrir_gaveta(operador: Dict = Depends(operador_atual)) -> dict:
-    """«Abrir Gaveta», do menu Caixa.
+    """O botão «Gaveta» da barra do POS, e o «Abrir Gaveta» da caixa fechada.
 
     A gaveta abre PELA IMPRESSORA — é um impulso ESC/POS pelo cabo da
     gaveta, não um aparelho à parte (é assim que está montado nas lojas). Por
     isso isto é um trabalho de impressão como os outros, e passa pela mesma
-    fila: se não houver programa a ouvir, o ecrã já o disse antes do toque.
+    fila: se não houver programa a ouvir, o ecrã di-lo e não chega a pedir.
 
     **Chave nova de cada vez, de propósito.** Aqui a repetição é o que a
     pessoa quer: dois toques no botão são dois pedidos de abrir a gaveta.

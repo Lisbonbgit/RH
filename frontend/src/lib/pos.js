@@ -1854,7 +1854,7 @@ export const razaoDeNaoCopiar = ({ contaEmCurso, documento }) => {
 
 // --- A IMPRESSÃO -------------------------------------------------------------
 //
-// Os três botões que estavam "Brevemente" — «Abrir Gaveta» no menu Caixa,
+// Os três botões que estavam "Brevemente" — o da gaveta, na barra de cima,
 // «Imprimir Pedido» no ecrã da venda e «Imprimir» dentro de uma fatura —
 // passam a pôr trabalho na fila do servidor (`faturacao/impressao.py`). Quem
 // imprime é o programa da loja (`agente_impressao/`), que VAI BUSCAR o

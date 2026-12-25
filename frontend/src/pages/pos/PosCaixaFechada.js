@@ -121,8 +121,8 @@ export default function PosCaixaFechada({ caixa, ultimoFecho, onAberta }) {
               abrir o turno. A gaveta é a excepção — tirar troco, guardar o
               fundo — e tem de estar à mão sem ser o botão que dá mais nas
               vistas. Desligado quando não há programa de impressão a ouvir,
-              com a razão à frente, como no menu Caixa: a gaveta abre PELA
-              impressora e sem ela não há impulso nenhum. */}
+              com a razão à frente: a gaveta abre PELA impressora e sem ela
+              não há impulso nenhum. */}
           <Button
             variant="outline" size="lg"
             className="w-full h-12 text-base mt-3"

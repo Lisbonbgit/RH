@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Wallet, Info, BanknoteArrowDown, BanknoteArrowUp, Store, DoorOpen, GraduationCap, Lock, LogOut,
+  Wallet, Info, BanknoteArrowDown, BanknoteArrowUp, Store, GraduationCap, Lock, LogOut,
   Loader2, HelpCircle, Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -257,10 +257,10 @@ function DialogoPontoDeCaixa({ aberto, onFechar, lojaNome, caixa, operador }) {
 
 // A barra de cima da app (Task 2, do print do Vendus): identidade da
 // loja/caixa, o menu Caixa (Estado da Caixa · Entrada · Saída · Ponto de
-// Caixa · Abrir Gaveta · Modo de Formação · Fechar Caixa) e quem está
-// ligado. Abrir Gaveta e Modo de Formação ficam visíveis mas desligados —
-// nenhum dos dois tem suporte no servidor ainda — com uma explicação em vez
-// de um botão morto sem dizer porquê.
+// Caixa · Modo de Formação · Fechar Caixa), o botão da gaveta e quem está
+// ligado. O Modo de Formação fica visível mas desligado — não tem suporte no
+// servidor ainda — com uma explicação em vez de um botão morto sem dizer
+// porquê.
 export default function PosMenuCaixa({
   operador, lojaNome, caixa, sessao, onSair, onFecharCaixa, onMovimentoRegistado, modo,
   onContaCopiada,
@@ -369,25 +369,6 @@ export default function PosMenuCaixa({
             <DropdownMenuItem onSelect={() => setPontoAberto(true)}>
               <Store className="h-4 w-4 mr-2" /> Ponto de Caixa
             </DropdownMenuItem>
-            {/* **A gaveta abre PELA IMPRESSORA** — é um impulso ESC/POS pelo
-                cabo da gaveta, não um aparelho à parte (é assim que está
-                montado nas lojas). Por isso passa pela mesma fila que o papel:
-                sem programa de impressão a ouvir, não abre — e diz-se, em vez
-                de a operadora ficar a carregar num botão morto. */}
-            <DropdownMenuItem
-              disabled={!!razaoDeNaoAbrirGaveta}
-              onSelect={(e) => { e.preventDefault(); abrirGaveta(); }}
-              className={razaoDeNaoAbrirGaveta ? 'opacity-60' : undefined}
-              title={razaoDeNaoAbrirGaveta || undefined}
-            >
-              <DoorOpen className="h-4 w-4 mr-2" /> Abrir Gaveta
-              {aAbrirGaveta && <Loader2 className="ml-auto h-3.5 w-3.5 animate-spin" />}
-            </DropdownMenuItem>
-            {razaoDeNaoAbrirGaveta && (
-              <p className="px-2 pb-1 text-[10px] text-muted-foreground leading-snug">
-                {razaoDeNaoAbrirGaveta}
-              </p>
-            )}
             {avisoDaFila && (
               <p className="px-2 pb-1 text-[10px] text-muted-foreground leading-snug">
                 {avisoDaFila}
@@ -415,9 +396,11 @@ export default function PosMenuCaixa({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {/* Pedido do dono: abrir a gaveta com UM toque. Faz o mesmo que o
-            «Abrir Gaveta» do menu. Quando não pode abrir não fica morto: na
-            barra não há lugar para escrever a razão, por isso o toque di-la. */}
+        {/* Pedido do dono: a gaveta abre com UM toque, e só aqui — saiu do menu
+            Caixa. **Abre PELA IMPRESSORA**: é um impulso ESC/POS pelo cabo da
+            gaveta, não um aparelho à parte, por isso passa pela mesma fila que
+            o papel. Sem programa de impressão a ouvir não abre, e na barra não
+            há lugar para escrever a razão: o toque di-la. */}
         <Button
           variant="outline" size="lg"
           className={`group h-11 px-3 lg:px-8 [&_svg]:size-5 ${razaoDeNaoAbrirGaveta ? 'opacity-60' : ''}`}
