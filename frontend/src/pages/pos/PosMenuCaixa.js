@@ -35,6 +35,24 @@ const formatarData = (isoString) => {
   }
 };
 
+// O lucide não tem gaveta: desenhada no traço dele, um pouco mais fino por ser
+// maior do que os símbolos ao lado. Com o dedo em cima, sai mais um pouco.
+const IconeGaveta = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 8V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3z" />
+    <g className="transition-transform group-active:translate-y-0.5">
+      <path d="M5 8 2.5 14M19 8l2.5 6" />
+      <g className="fill-amber-500" stroke="none">
+        <circle cx="8.2" cy="11" r="1.5" />
+        <circle cx="12" cy="11" r="1.5" />
+        <circle cx="15.8" cy="11" r="1.5" />
+      </g>
+      <path d="M2 14h20v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM10 17.5h4" />
+    </g>
+  </svg>
+);
+
 function DialogoMovimento({ tipo, aberto, onFechar, caixaId, onRegistado }) {
   const [valor, setValor] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -396,6 +414,22 @@ export default function PosMenuCaixa({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {/* Pedido do dono: abrir a gaveta com UM toque. Faz o mesmo que o
+            «Abrir Gaveta» do menu. Quando não pode abrir não fica morto: na
+            barra não há lugar para escrever a razão, por isso o toque di-la. */}
+        <Button
+          variant="outline" size="lg"
+          className={`group h-11 px-3 lg:px-8 [&_svg]:size-5 ${razaoDeNaoAbrirGaveta ? 'opacity-60' : ''}`}
+          disabled={aAbrirGaveta}
+          onClick={() => (razaoDeNaoAbrirGaveta
+            ? toast.error('A gaveta não abre agora', { description: razaoDeNaoAbrirGaveta })
+            : abrirGaveta())}
+          aria-label="Abrir a gaveta do dinheiro"
+          data-testid="abrir-gaveta-barra"
+        >
+          <IconeGaveta /> <span className="hidden lg:inline">Gaveta</span>
+        </Button>
         </div>
 
         <div className="flex items-center gap-2 min-w-0">
