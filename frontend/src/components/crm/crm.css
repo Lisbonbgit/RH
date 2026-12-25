@@ -1,0 +1,423 @@
+/*
+ * O mapa das lojas do CRM (MapaLojas, FiltrosMapa, CartaoLoja e a página Mapa), o seletor da localização
+ * (SeletorLocalizacao), o painel do negócio selecionado (NegocioSelecionado) e o planeador da rota (os pinos da
+ * rota, a ListaParagens e a disposição do CrmRota; F3), sobre o Google Maps. O resto do aspeto é o do portal
+ * (Tailwind e shadcn).
+ *
+ * O mapa é o mesmo no tema claro e no escuro (o da Google é claro), por isso os pinos e as etiquetas têm
+ * cores fixas. O lib/crm/css.test.js confere estas regras (as cores dos pinos com as de lib/crm/fases.js).
+ *
+ * A ancoragem: os pinos são o `content` de marcadores avançados da Google (nós feitos com o el() em
+ * lib/crm/mapa.js e seletor.js). A Google põe o fundo ao centro desse conteúdo no ponto: o .pino desce metade
+ * da altura (a bola fica no ponto da loja) e a gota do .pino-seletor tem a ponta no fundo ao centro.
+ *
+ * A atribuição: o logótipo, os termos e os dados do mapa são postos pela própria Google no fundo do mapa e
+ * nunca se escondem nem se tapam (adenda §2.2). Daí a regra de disposição:
+ *  - o elemento do mapa (.crm-mapa) é da Google: nenhum seletor deste ficheiro entra nele (nada de filhos,
+ *    descendentes ou outras classes nossas lá dentro) e nenhum toca nas classes nem nos elementos da Google.
+ *    Lá dentro só há de nosso o conteúdo dos marcadores (.pino, .pino-paragem, .pino-extremo, .pino-seletor,
+ *    .ponto-minha-posicao), que o mapa.js e o seletor.js põem; o mapa do planeador (MapaLojas com a classe
+ *    .crm-mapa--planeador) esbate o .pino das lojas fora da rota;
+ *  - cartões, painéis, pegas e rodapés vivem fora da caixa do mapa e encolhem-na (são irmãos da vista, por
+ *    baixo ou ao lado dela), nunca absolutos por cima do mapa;
+ *  - por cima do mapa só fica a barra de cima (.crm-mapa__barra), presa pelo top, longe do fundo, e que deixa
+ *    passar os toques.
+ * O Playwright da G21 confere no browser que nada nosso interseta a caixa do logótipo e da atribuição.
+ */
+
+/* A área do mapa (a vista): ocupa o que sobra do ecrã. Com o cartão da loja (ou o painel do negócio) aberto
+   por baixo, encolhe até 8rem: o cartão, com o contacto e Ver ficha, fica todo à vista, mesmo com o telemóvel
+   deitado. */
+.crm-mapa__vista {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 8rem;
+}
+
+/* O elemento do mapa da Google enche a vista (o mapa precisa de uma área com tamanho). O isolation deixa tudo
+   o que é da Google (controlos e balões, com z-index altos) por baixo da barra e dos menus do portal. */
+.crm-mapa {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+/* "N lojas", Filtros, Nova loja e A minha localização, por cima do mapa, no canto de cima à direita (no planeador,
+   só A minha localização, à esquerda; os botões de zoom e a atribuição da Google ficam no fundo). É irmã do
+   .crm-mapa, presa pelo top: nunca chega ao fundo. A barra deixa passar os toques para o mapa; só os filhos os
+   recebem. Num telemóvel estreito (320 px) os botões passam a outra linha em vez de transbordarem. */
+.crm-mapa__barra {
+  position: absolute;
+  top: 10px;
+  right: max(10px, env(safe-area-inset-right));
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* No planeador o canto de cima à esquerda está livre. À direita, com o cartão aberto e o mapa no mínimo (8rem), o
+   botão ficava por cima do "+" da Google, que está no fundo à direita. */
+.crm-mapa__barra--planeador {
+  justify-content: flex-start;
+}
+
+.crm-mapa__barra > * {
+  pointer-events: auto;
+}
+
+/* Pino de uma loja: um bloco de 44 × 44 px (a área de toque) com a bola ao centro, na cor da fase. O marcador
+   avançado põe o fundo ao centro do bloco no ponto: a descer metade da altura, é a bola que fica lá. */
+.pino {
+  --cor-pino: #cfcfcf;
+  --contorno-pino: #fff;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  transform: translateY(50%);
+}
+
+.pino__bola {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 3px solid var(--contorno-pino);
+  border-radius: 50%;
+  background: var(--cor-pino);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+.pino--perdida { --cor-pino: #1a1a1a; }
+.pino--potencial { --cor-pino: #cfcfcf; --contorno-pino: #888; }
+.pino--contactada { --cor-pino: #f4c20d; }
+.pino--amostra { --cor-pino: #f08a24; }
+.pino--fecho { --cor-pino: #2e9e4f; }
+.pino--cliente { --cor-pino: #6b2fa3; }
+
+/* O nome da loja, sempre visível à direita da bola e ao meio da altura dela, e inteiro: um nome comprido passa
+   a outra linha, sem reticências. O width: max-content é preciso porque o bloco do pino só tem 44 px (sem ele,
+   o nome partia-se em cada palavra). Dentro do mapa o texto herdava a letra da Google: fica a do portal. Não
+   recebe toques: o toque vai para o mapa ou para a bola. */
+.etiqueta-loja {
+  position: absolute;
+  top: 50%;
+  left: 32px;
+  width: max-content;
+  max-width: 16rem;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+  color: #221a2e;
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+/* A rota no mapa do planeador (F3 / T3.33): os pinos das paragens e do início/fim são o `content` dos marcadores
+   avançados do mapa.mostrarRota, no mesmo bloco de 44 × 44 px do .pino (a .etiqueta-loja fica no mesmo sítio e o
+   centro do bloco no ponto). A cor da fase vem das classes .pino--<fase>, no mesmo elemento, sem a classe .pino
+   (o planeador esbate as lojas fora da rota, e as paragens não). A linha da rota não tem CSS: as opções vão no
+   google.maps.Polyline. */
+.pino-paragem {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  transform: translateY(50%);
+}
+
+/* O número da paragem num disco branco com o anel na cor da fase: o número lê-se em todas as fases (escuro sobre
+   branco) e a fase vê-se no anel. Dois algarismos (até 48 paragens) cabem no disco. Com aviso, um halo vermelho
+   à volta (a variável só existe no .pino-paragem--aviso; sem ela, a sombra é transparente). */
+.pino-paragem__numero {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 4px solid var(--cor-pino, #cfcfcf);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--aviso-pino, transparent), 0 1px 3px rgb(0 0 0 / 45%);
+  color: #221a2e;
+  font-family: 'Hanken Grotesk', sans-serif;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Fora do horário de receção, fechada neste dia ou não cabe no horário (o texto do aviso vai no título do pino). */
+.pino-paragem--aviso {
+  --aviso-pino: #c62828;
+}
+
+/* Sem número (fechada neste dia, não cabe no horário): só um ponto na cor da fase, com o anel do aviso. */
+.pino-paragem--sem-numero {
+  background: radial-gradient(circle, var(--cor-pino, #cfcfcf) 0 6px, #fff 6px 9px, var(--aviso-pino, rgb(0 0 0 / 45%)) 9px 11px, transparent 11px);
+}
+
+/* O início e o fim (ou os dois, num só pino): um quadrado escuro, que não se confunde com uma loja nem com uma
+   paragem. Não recebe toques (o marcador não é clicável). */
+.pino-extremo {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  transform: translateY(50%);
+}
+
+.pino-extremo__marca {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 3px solid #fff;
+  border-radius: 5px;
+  background: #221a2e;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+/* No mapa do planeador (MapaLojas com a classe crm-mapa--planeador), as lojas fora da rota ficam esbatidas: veem-se
+   e tocam-se (para as adicionar), mas a rota fica por cima. */
+.crm-mapa--planeador .pino {
+  opacity: 0.5;
+}
+
+/* A posição da pessoa ("A minha localização"): o `content` do marcador avançado do mapa.mostrarMinhaPosicao. O
+   marcador põe o fundo ao centro do conteúdo no ponto: a descer metade da altura, é o centro do ponto que fica lá.
+   Cores fixas, como os pinos (o mapa é claro também no tema escuro), com o azul de COR_MINHA_POSICAO (mapa.js). Não
+   recebe toques: a loja que estiver por baixo continua a poder tocar-se. O círculo da precisão não tem CSS: as
+   opções vão no google.maps.Circle (ESTILO_PRECISAO, no mapa.js), que a Google desenha por baixo dos pinos. */
+.ponto-minha-posicao {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #1a73e8;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+  pointer-events: none;
+  transform: translateY(50%);
+}
+
+/* A amostra da cor da fase, nos filtros e no cartão (as cores vêm das classes .pino--<fase>). O contorno por
+   omissão segue o tema, para a perdida (quase preta) se ver também sobre o fundo escuro. */
+.crm-amostra-fase {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--contorno-pino, hsl(var(--foreground) / 0.2));
+  border-radius: 50%;
+  background: var(--cor-pino, #cfcfcf);
+}
+
+/* O seletor da localização (SeletorLocalizacao, T2.26): o mapa tem altura própria (o .crm-mapa, absoluto,
+   enche esta área). Porta das regras do .seletor-localizacao do app.css do autónomo. */
+.crm-seletor__vista {
+  position: relative;
+  height: clamp(16rem, 50vh, 28rem);
+  overflow: hidden;
+}
+
+/* O pino do seletor: uma gota roxa (o roxo do círculo da precisão, lib/crm/seletor.js) num bloco de 44 px de
+   largura, para se agarrar bem com o dedo. A Google põe o fundo ao centro do bloco no ponto, e é aí que fica o
+   bico da gota: um quadrado de 28 px rodado -45°, com o centro a 18 px do topo e o bico a meia diagonal
+   (≈ 20 px) por baixo, aos 38 px. */
+.pino-seletor {
+  position: relative;
+  width: 44px;
+  height: 38px;
+}
+
+.pino-seletor::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  width: 28px;
+  height: 28px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: #6b2fa3;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 40%);
+  transform: rotate(-45deg);
+}
+
+.pino-seletor::after {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 17px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* Confirmada a localização, a gota escurece (o pino já não se arrasta). */
+.crm-seletor[data-estado="confirmado"] .pino-seletor::before {
+  background: #4f1f7d;
+}
+
+/* O painel "Negócio selecionado" (NegocioSelecionado): no ecrã do mapa, no lugar do cartão da loja; no seletor,
+   entre a dica e o mapa. Vive fora da caixa do mapa e encolhe-a, nunca por cima (a atribuição da Google fica no
+   fundo do mapa). Só texto fixo e botões: nenhum dado do negócio. */
+.crm-negocio {
+  flex: none;
+  margin: 0;
+  padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+}
+
+/* O rodapé dos botões: a ação e o Fechar lado a lado, a passar a outra linha num ecrã estreito. */
+.crm-negocio__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* A dica por baixo da ação: o nome da loja escreve-se à mão. */
+.crm-negocio__dica {
+  margin-top: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* O planeador da rota (CrmRota, F3): enche a área do ecrã cheio (o main do layout tem a altura do ecrã e não se
+   desloca). Abaixo de 1024 px, numa só coluna, o mapa com altura fixa em cima e o painel por baixo, e é o
+   planeador que se desloca: a lista chega à última paragem, também a arrastar com o dedo. A partir de 1024 px,
+   o painel (até 440 px) ao lado do mapa, e só o painel se desloca. O painel, a lista, a pega e o rodapé do ORS
+   vivem fora do .crm-mapa e encolhem-no (a regra de disposição): nada deles é absoluto sobre o mapa. O planeador e o
+   painel, os que deslocam, são posicionados: o que é absoluto lá dentro (os textos só para leitores de ecrã da
+   ListaParagens) desloca-se com eles e não alonga a página (T3.38). */
+.crm-planeador {
+  position: relative;
+  display: grid;
+  grid-template-areas: "mapa" "painel";
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  overflow-y: auto;
+}
+
+/* A área do mapa (o .crm-mapa é absoluto, de canto a canto, dentro dela). */
+.crm-planeador__mapa {
+  position: relative;
+  grid-area: mapa;
+  height: 45vh;
+  min-height: 15rem;
+}
+
+.crm-planeador__painel {
+  position: relative;
+  grid-area: painel;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .crm-planeador {
+    grid-template-areas: "painel mapa";
+    grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow-y: hidden;
+  }
+
+  .crm-planeador__painel {
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid hsl(var(--border));
+  }
+
+  .crm-planeador__mapa {
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* A lista das paragens (ListaParagens): uma linha por paragem, com a pega à esquerda. */
+.crm-lista-paragens {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Ao arrastar, as outras linhas abrem lugar a deslizar (translateY); a arrastada segue o dedo, por cima. */
+.crm-paragem {
+  position: relative;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+  transition: transform 150ms ease;
+}
+
+.crm-paragem--arrastada {
+  z-index: 1;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crm-paragem {
+    transition: none;
+  }
+}
+
+/* A pega de arrastar: 44 × 44 px (o dedo), e o dedo nela não desloca a página (touch-action: none); com o rato,
+   não seleciona texto. */
+.crm-pega {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  color: hsl(var(--muted-foreground));
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.crm-pega:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.crm-pega:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+.crm-paragem--arrastada .crm-pega {
+  cursor: grabbing;
+}

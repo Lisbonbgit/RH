@@ -4,10 +4,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo.errors import DuplicateKeyError
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, EmailStr, field_validator
+from pydantic import BaseModel, Field, EmailStr, field_validator, model_validator
 from typing import List, Optional
 import uuid
 from datetime import datetime, timezone, timedelta, date
@@ -42,6 +43,7 @@ except ImportError:
     HTTPX_AVAILABLE = False
 
 import bolso
+import calendario
 import fin_faturacao
 
 ROOT_DIR = Path(__file__).parent
@@ -390,7 +392,7 @@ async def send_welcome_email(email: str, employee_name: str, company_name: str, 
             "html": get_welcome_email_html(employee_name, company_name, email, temp_password, FRONTEND_URL),
         }
         await asyncio.to_thread(resend.Emails.send, params)
-        logger.info(f"Welcome email sent to {email}")
+        logger.info("Email de boas-vindas enviado")
         return True
     except Exception as e:
         logger.error(f"Failed to send welcome email: {str(e)}")
@@ -483,6 +485,76 @@ class CompanyResponse(BaseModel):
     description: Optional[str] = None
     created_at: str
 
+# ---- Calendário das lojas: horário de cada loja (desenho 2026-10-14, «1. Os dados») ----
+# Dias: 0 = segunda … 6 = domingo, como o `work_days` das escalas.
+# Sempre com `fullmatch`: o `$` de um `match` aceita uma quebra de linha no fim («13:00\n»).
+_RE_HORA = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
+
+
+def _hora(v):
+    if not isinstance(v, str) or not _RE_HORA.fullmatch(v):
+        raise ValueError("Hora inválida. Use o formato HH:MM")
+    return v
+
+
+def _dia_da_semana(v):
+    if v not in range(0, 7):
+        raise ValueError("Dia inválido: use 0 (segunda) a 6 (domingo)")
+    return v
+
+
+class _Horas(BaseModel):
+    abre: str
+    fecha: str
+
+    @field_validator('abre', 'fecha')
+    @classmethod
+    def _valida_hora(cls, v):
+        return _hora(v)
+
+    @model_validator(mode='after')
+    def _abre_antes_de_fechar(self):
+        # "HH:MM" com zeros à esquerda compara-se como texto. Horários que passam da
+        # meia-noite ficam de fora de propósito (desenho, «Fora de âmbito»).
+        if self.abre >= self.fecha:
+            raise ValueError(f"A loja tem de abrir antes de fechar ({self.abre}–{self.fecha})")
+        return self
+
+
+class HorarioDoDia(_Horas):
+    """Uma exceção ao horário geral (ex.: o domingo de Belém, até às 20h)."""
+    dia: int
+
+    @field_validator('dia')
+    @classmethod
+    def _valida_dia(cls, v):
+        return _dia_da_semana(v)
+
+
+class HorarioLoja(_Horas):
+    """O horário de uma loja: o geral, as exceções por dia e os dias em que fecha."""
+    excecoes: List[HorarioDoDia] = []
+    fechada: List[int] = []
+
+    @field_validator('fechada')
+    @classmethod
+    def _valida_fechada(cls, v):
+        for dia in v:
+            _dia_da_semana(dia)
+        if len(set(v)) != len(v):
+            raise ValueError("Dia repetido nos dias em que fecha")
+        return sorted(v)
+
+    @model_validator(mode='after')
+    def _dias_sem_choques(self):
+        dias = [e.dia for e in self.excecoes]
+        if len(set(dias)) != len(dias):
+            raise ValueError("Dia repetido nas exceções")
+        if set(dias) & set(self.fechada):
+            raise ValueError("Um dia não pode ter outro horário e estar fechado")
+        return self
+
+
 class LocationCreate(BaseModel):
     name: str
     company_id: str
@@ -494,6 +566,15 @@ class LocationCreate(BaseModel):
     geofence_radius: Optional[int] = None
     # ID do local no Google (Place ID) — usado para puxar avaliações no Marketing.
     google_place_id: Optional[str] = None
+    # Calendário das lojas: só as lojas com horário entram no calendário;
+    # `aberta_desde` esconde uma loja antes de abrir.
+    horario: Optional[HorarioLoja] = None
+    aberta_desde: Optional[date] = None
+
+    @field_validator('aberta_desde', mode='before')
+    @classmethod
+    def _aberta_desde_vazia(cls, v):
+        return None if v == "" else v
 
 class LocationResponse(BaseModel):
     id: str
@@ -505,6 +586,10 @@ class LocationResponse(BaseModel):
     longitude: Optional[float] = None
     geofence_radius: Optional[int] = None
     google_place_id: Optional[str] = None
+    # dict/str e não os modelos: a lista de Locais alimenta o portal inteiro, e um
+    # documento estranho na base não a pode deitar abaixo com um 500.
+    horario: Optional[dict] = None
+    aberta_desde: Optional[str] = None
 
 class EmployeeCreate(BaseModel):
     name: str
@@ -538,6 +623,8 @@ class EmployeeCreate(BaseModel):
 
 class EmployeeUpdate(BaseModel):
     name: Optional[str] = None
+    # Corrigir o email muda o login do colaborador (users.email) — ver update_employee.
+    email: Optional[EmailStr] = None
     company_id: Optional[str] = None
     location_id: Optional[str] = None
     position: Optional[str] = None
@@ -631,11 +718,48 @@ class AdminLeaveCreate(BaseModel):
             raise ValueError("Tipo inválido. Use 'ferias' ou 'ausencia'")
         return v
 
+class DiaDaEscala(BaseModel):
+    """Onde e a que horas a pessoa trabalha num dia da semana.
+
+    `location_id` vazio = a loja da ficha do colaborador; `inicio`/`fim` vazios = o
+    horário da loja nesse dia. As duas horas vêm juntas ou nenhuma."""
+    dia: int
+    location_id: Optional[str] = None
+    inicio: Optional[str] = None
+    fim: Optional[str] = None
+
+    @field_validator('location_id', 'inicio', 'fim', mode='before')
+    @classmethod
+    def _vazio_e_nada(cls, v):
+        return None if v == "" else v
+
+    @field_validator('dia')
+    @classmethod
+    def _valida_dia(cls, v):
+        return _dia_da_semana(v)
+
+    @field_validator('inicio', 'fim')
+    @classmethod
+    def _valida_hora(cls, v):
+        return v if v is None else _hora(v)
+
+    @model_validator(mode='after')
+    def _horas_juntas(self):
+        if (self.inicio is None) != (self.fim is None):
+            raise ValueError("As horas de um dia escrevem-se as duas (entrada e saída) ou nenhuma")
+        if self.inicio is not None and self.inicio >= self.fim:
+            raise ValueError(f"A entrada tem de ser antes da saída ({self.inicio}–{self.fim})")
+        return self
+
+
 class WorkScheduleTemplateCreate(BaseModel):
     name: str
     work_days: List[int] = Field(alias="workDays")
     # Hora de início do turno (HH:MM). Usada para lembrar o colaborador no app.
     start_time: Optional[str] = Field(default=None, alias="startTime")
+    # Loja e horas por dia (calendário das lojas). Quando vem, o servidor deriva o
+    # work_days daqui — ver _dias_de_trabalho.
+    dias: Optional[List[DiaDaEscala]] = None
 
     model_config = {"populate_by_name": True}
 
@@ -659,11 +783,20 @@ class WorkScheduleTemplateCreate(BaseModel):
             raise ValueError("Hora inválida. Use o formato HH:MM")
         return v
 
+    @field_validator('dias')
+    @classmethod
+    def validate_dias(cls, v):
+        if v is not None and len({d.dia for d in v}) != len(v):
+            raise ValueError("Dia repetido na escala")
+        return v
+
 class WorkScheduleTemplateResponse(BaseModel):
     id: str
     name: str
     work_days: List[int]
     start_time: Optional[str] = None
+    # dict e não DiaDaEscala, pela mesma razão do LocationResponse.horario.
+    dias: Optional[List[dict]] = None
     created_at: str
 
 class WorkScheduleAssignmentCreate(BaseModel):
@@ -1013,6 +1146,46 @@ async def ensure_master_admin_exists():
         )
         logger.info(f"Master admin password atualizada: {MASTER_ADMIN_EMAIL}")
 
+
+def _chave_email(email: Optional[str]) -> str:
+    """A caixa de correio de um email: sem espaços e sem diferenciar maiúsculas."""
+    return (email or "").strip().lower()
+
+
+def _filtro_da_caixa(email: Optional[str]) -> dict:
+    """As contas da caixa de correio de `email`, com quaisquer maiúsculas."""
+    return {"email": {"$regex": f"^{re.escape(_chave_email(email))}$", "$options": "i"}}
+
+
+async def _conta_pelo_email(email: Optional[str], projecao: Optional[dict] = None) -> Optional[dict]:
+    """A conta de um email escrito por uma pessoa (login, «Esqueci», equipa do
+    Financeiro). Tal e qual primeiro; senão a da mesma caixa com outras
+    maiúsculas: o admin gravou «Carlos.Silva@…» e o telemóvel escreve
+    «carlos.silva@…» (o EmailStr só põe o domínio em minúsculas). Com DUAS
+    contas que só diferem nas maiúsculas, nenhuma: nunca se escolhe ao acaso."""
+    email = (email or "").strip()
+    if not email:
+        return None
+    projecao = projecao or {"_id": 0}
+    conta = await db.users.find_one({"email": email}, projecao)
+    if conta:
+        return conta
+    filtro = _filtro_da_caixa(email)
+    conta = await db.users.find_one(filtro, projecao)
+    if conta and await db.users.count_documents(filtro, limit=2) > 1:
+        return None
+    return conta
+
+
+async def _email_ja_registado(email: Optional[str], exceto_id: Optional[str] = None) -> bool:
+    """Já há uma conta nesta caixa de correio, mesmo com outras maiúsculas?
+    `exceto_id`: a própria conta. Duas assim deixavam o login e o «Esqueci» sem
+    saber qual é (ver _conta_pelo_email)."""
+    filtro = _filtro_da_caixa(email)
+    if exceto_id is not None:
+        filtro["id"] = {"$ne": exceto_id}
+    return await db.users.find_one(filtro, {"_id": 0, "id": 1}) is not None
+
 # ==================== AUTH ROUTES ====================
 
 @api_router.post("/auth/login")
@@ -1028,7 +1201,7 @@ async def login(credentials: UserLogin, request: Request):
     # bcrypt deixava 60 pedidos em paralelo passarem todos pelo "ainda há vaga".
     limite.falhou(por_conta, LOGIN_JANELA_S)
     limite.falhou(por_ip, LOGIN_JANELA_S)
-    user = await db.users.find_one({"email": credentials.email}, {"_id": 0})
+    user = await _conta_pelo_email(credentials.email)
     if not user or not verify_password(credentials.password, user["password"]):
         raise HTTPException(status_code=401, detail="Credenciais inválidas")
     limite.perdoa(por_conta)
@@ -1117,17 +1290,16 @@ RESET_ESPERA_NOVO_CODIGO = timedelta(seconds=60)
 _MSG_RESET_ESGOTADO = "Demasiadas tentativas. Tente amanhã ou peça ajuda a um gestor."
 
 
-async def _utilizador_por_email(normalized_email: str) -> Optional[dict]:
-    user = await db.users.find_one(
-        {"email": {"$regex": f"^{re.escape(normalized_email)}$", "$options": "i"}}, {"_id": 0}
-    )
-    return user or await db.users.find_one({"email": normalized_email}, {"_id": 0})
+async def _utilizador_por_email(email: str) -> Optional[dict]:
+    # O email como a pessoa o escreveu e a regra do login: o código vai para a
+    # conta com que depois se entra, e nunca para uma de duas parecidas.
+    return await _conta_pelo_email(email)
 
 
-async def _codigo_de_reset_certo(normalized_email: str, code: str) -> Optional[dict]:
+async def _codigo_de_reset_certo(email: str, code: str) -> Optional[dict]:
     """Gasta UMA tentativa da conta e diz se o código bate (devolve o utilizador)
     ou não (None). Esgotadas as tentativas → 429, mesmo com o código certo."""
-    user = await _utilizador_por_email(normalized_email)
+    user = await _utilizador_por_email(email)
     if not user or not user.get("reset_password_token"):
         return None
     agora = datetime.now(timezone.utc)
@@ -1170,7 +1342,7 @@ async def forgot_password(request: ForgotPasswordRequest):
     success_message = {
         "message": "Se o email existir no sistema, receberá um código de 6 dígitos para redefinir a palavra-passe."
     }
-    user = await _utilizador_por_email(request.email.lower().strip())
+    user = await _utilizador_por_email(request.email)
     if not user:
         return success_message
 
@@ -1186,14 +1358,18 @@ async def forgot_password(request: ForgotPasswordRequest):
         return success_message
 
     reset_code = generate_reset_code()
-    await db.users.update_one(
-        {"id": user["id"]},
+    # Só na conta com o email que se leu: se um gestor o corrigiu entretanto
+    # (noutro worker), o código não fica válido nem vai para o email antigo.
+    gravado = await db.users.update_one(
+        {"id": user["id"], "email": user["email"]},
         {"$set": {
             "reset_password_token": hash_reset_token(reset_code),
             "reset_password_expires": (agora + timedelta(hours=RESET_TOKEN_EXPIRATION_HOURS)).isoformat(),
             "reset_pedido_em": agora.isoformat(),
         }}
     )
+    if not gravado.matched_count:
+        return success_message
     if not await send_password_reset_email(email=user["email"], user_name=user["name"], reset_code=reset_code):
         logger.warning("Falha ao enviar o email de recuperação ao utilizador %s", user["id"])
     return success_message
@@ -1204,7 +1380,7 @@ async def reset_password(request: ResetPasswordCodeRequest):
     Reset password using the code received via email.
     Code must be valid and not expired.
     """
-    user = await _codigo_de_reset_certo(request.email.lower().strip(), request.code.strip())
+    user = await _codigo_de_reset_certo(request.email, request.code.strip())
     if not user:
         raise HTTPException(
             status_code=400,
@@ -1216,8 +1392,11 @@ async def reset_password(request: ResetPasswordCodeRequest):
             detail="Código expirado. Por favor, solicite um novo código."
         )
 
-    await db.users.update_one(
-        {"id": user["id"]},
+    # Só se a conta ainda tem o email e o código que se conferiram: uma correção
+    # do email pelo meio (que apaga o código) não deixa mudar a palavra-passe.
+    feito = await db.users.update_one(
+        {"id": user["id"], "email": user["email"],
+         "reset_password_token": user["reset_password_token"]},
         {
             "$set": {
                 "password": hash_password(request.new_password),
@@ -1232,6 +1411,11 @@ async def reset_password(request: ResetPasswordCodeRequest):
             }
         }
     )
+    if not feito.matched_count:
+        raise HTTPException(
+            status_code=400,
+            detail="Código inválido ou expirado. Por favor, solicite um novo código."
+        )
     logger.info("Password redefinida para o utilizador %s", user["id"])
     return {
         "message": "Palavra-passe redefinida com sucesso. Pode agora fazer login com a nova palavra-passe."
@@ -1242,7 +1426,7 @@ async def verify_reset_code(request: VerifyResetCodeRequest):
     """
     Verify if a password reset code is valid (for frontend validation before showing form).
     """
-    user = await _codigo_de_reset_certo(request.email.lower().strip(), request.code.strip())
+    user = await _codigo_de_reset_certo(request.email, request.code.strip())
     if not user:
         raise HTTPException(status_code=400, detail="Código inválido")
     if await _codigo_expirou(user):
@@ -1288,8 +1472,7 @@ async def create_admin(admin: AdminCreate, current_user: dict = Depends(admin_re
         raise HTTPException(status_code=403, detail="Apenas o administrador master pode criar outros administradores")
     
     # Check if email exists
-    existing = await db.users.find_one({"email": admin.email})
-    if existing:
+    if await _email_ja_registado(admin.email):
         raise HTTPException(status_code=400, detail="Email já registado")
     
     # Create admin/manager with must_change_password = True
@@ -1359,8 +1542,7 @@ async def update_admin(admin_id: str, payload: AdminUpdate, current_user: dict =
             raise HTTPException(status_code=400, detail="Tipo de acesso inválido")
         updates["role"] = payload.role
     if payload.email is not None and payload.email != admin["email"]:
-        existing = await db.users.find_one({"email": payload.email, "id": {"$ne": admin_id}})
-        if existing:
+        if await _email_ja_registado(payload.email, exceto_id=admin_id):
             raise HTTPException(status_code=400, detail="Email já registado")
         updates["email"] = payload.email
     if payload.new_password:
@@ -1449,6 +1631,13 @@ async def delete_company(company_id: str, current_user: dict = Depends(admin_req
 
 # ==================== LOCATION ROUTES ====================
 
+def _horario_para_gravar(location: LocationCreate) -> dict:
+    """Os dois campos do calendário, na forma em que ficam no Mongo."""
+    return {
+        "horario": location.horario.model_dump() if location.horario else None,
+        "aberta_desde": location.aberta_desde.isoformat() if location.aberta_desde else None,
+    }
+
 @api_router.post("/locations", response_model=LocationResponse)
 async def create_location(location: LocationCreate, current_user: dict = Depends(admin_required)):
     # Verify company exists
@@ -1466,6 +1655,7 @@ async def create_location(location: LocationCreate, current_user: dict = Depends
         "longitude": location.longitude,
         "geofence_radius": location.geofence_radius,
         "google_place_id": location.google_place_id,
+        **_horario_para_gravar(location),
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.locations.insert_one(location_doc)
@@ -1488,18 +1678,20 @@ async def get_locations(company_id: Optional[str] = None, current_user: dict = D
 
 @api_router.put("/locations/{location_id}", response_model=LocationResponse)
 async def update_location(location_id: str, location: LocationCreate, current_user: dict = Depends(admin_required)):
-    result = await db.locations.update_one(
-        {"id": location_id},
-        {"$set": {
-            "name": location.name,
-            "company_id": location.company_id,
-            "address": location.address,
-            "latitude": location.latitude,
-            "longitude": location.longitude,
-            "geofence_radius": location.geofence_radius,
-            "google_place_id": location.google_place_id,
-        }}
-    )
+    campos = {
+        "name": location.name,
+        "company_id": location.company_id,
+        "address": location.address,
+        "latitude": location.latitude,
+        "longitude": location.longitude,
+        "geofence_radius": location.geofence_radius,
+        "google_place_id": location.google_place_id,
+    }
+    # O horário e a data de abertura só se escrevem se vierem no corpo: um browser com
+    # a página antiga em cache manda o formulário sem eles, e um $set com None apagava
+    # o horário da loja. O formulário novo manda-os sempre (também para os tirar).
+    campos.update({k: v for k, v in _horario_para_gravar(location).items() if k in location.model_fields_set})
+    result = await db.locations.update_one({"id": location_id}, {"$set": campos})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Local não encontrado")
     updated = await db.locations.find_one({"id": location_id}, {"_id": 0})
@@ -1524,8 +1716,7 @@ async def delete_location(location_id: str, current_user: dict = Depends(admin_r
 async def create_employee(employee: EmployeeCreate, current_user: dict = Depends(admin_required)):
     """Create employee with temporary password (must_change_password = true)"""
     # Check if email exists
-    existing = await db.users.find_one({"email": employee.email})
-    if existing:
+    if await _email_ja_registado(employee.email):
         raise HTTPException(status_code=400, detail="Email já registado")
     
     # Verify company and location
@@ -1727,6 +1918,58 @@ async def update_my_profile(profile: SelfProfileUpdate, current_user: dict = Dep
     employee = await db.employees.find_one({"id": employee_id}, {"_id": 0})
     return await _build_employee_response(employee)
 
+# Os campos do «Esqueci a palavra-passe» na conta (forgot_password / reset_password).
+_CAMPOS_DO_RESET = (
+    "reset_password_token", "reset_password_expires", "reset_pedido_em",
+    "reset_tentativas", "reset_tentativas_desde",
+)
+
+
+# Sem os caracteres que se confundem ao ler (0/O, 1/l/I): copia-se do email.
+_LETRAS_DA_TEMPORARIA = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _senha_temporaria() -> str:
+    return "".join(secrets.choice(_LETRAS_DA_TEMPORARIA) for _ in range(12))
+
+
+async def _correcao_do_email(emp: dict, novo: str) -> dict:
+    """O que o email `novo` muda no colaborador `emp`. Só lê — quem escreve é o
+    update_employee, depois de tudo validado; o que não pode ser → 400.
+
+    - `na_conta` (users.email, o login) e `na_ficha` (employees.email, os avisos
+      das férias): cada cópia decide por si, tal e qual e sem os espaços. Corrigir
+      só as maiúsculas também grava: é como o email se mostra e se escreve (o
+      login já entra com outras maiúsculas, ver _conta_pelo_email). E uma cópia
+      que ficou para trás (a escrita parou a meio, ou o email mudou pelos
+      /admins, que só mexe na conta) alinha-se com o mesmo pedido.
+    - `outra_caixa`: a conta passa para OUTRA caixa de correio (não só outras
+      maiúsculas): o que foi mandado para a antiga deixa de servir.
+    - `nova_temporaria`: e a palavra-passe ainda é a temporária, que foi no email
+      de boas-vindas para a caixa antiga."""
+    conta = await db.users.find_one(
+        {"id": emp["user_id"]}, {"_id": 0, "email": 1, "must_change_password": 1})
+    da_conta = ((conta or {}).get("email") or "").strip()
+    correcao = {
+        "na_conta": conta is not None and novo != da_conta,
+        "na_ficha": novo != (emp.get("email") or "").strip(),
+    }
+    correcao["outra_caixa"] = correcao["na_conta"] and _chave_email(novo) != _chave_email(da_conta)
+    correcao["nova_temporaria"] = correcao["outra_caixa"] and bool(conta.get("must_change_password"))
+    if not (correcao["na_conta"] or correcao["na_ficha"]):
+        return correcao
+    # O admin master (do portal e do CRM) é a conta com ESSE email: não se dá a
+    # outra conta, nem se tira à dele, por uma ficha de colaborador.
+    mestre = _chave_email(MASTER_ADMIN_EMAIL)
+    if _chave_email(da_conta or emp.get("email")) == mestre:
+        raise HTTPException(status_code=400, detail="O administrador master edita-se pelo .env do servidor")
+    if _chave_email(novo) == mestre:
+        raise HTTPException(status_code=400, detail="Este email é do administrador master")
+    if await _email_ja_registado(novo, exceto_id=emp["user_id"]):
+        raise HTTPException(status_code=400, detail="Email já registado")
+    return correcao
+
+
 @api_router.put("/employees/{employee_id}", response_model=EmployeeResponse)
 async def update_employee(employee_id: str, employee: EmployeeUpdate, current_user: dict = Depends(admin_required)):
     update_data = {k: v for k, v in employee.model_dump().items() if v is not None}
@@ -1736,19 +1979,55 @@ async def update_employee(employee_id: str, employee: EmployeeUpdate, current_us
 
     validate_photo_data_url(update_data.get("photo"))
 
-    # Also update name in users collection if provided
-    if "name" in update_data:
-        emp = await db.employees.find_one({"id": employee_id}, {"_id": 0})
-        if emp:
-            await db.users.update_one({"id": emp["user_id"]}, {"$set": {"name": update_data["name"]}})
-    
-    result = await db.employees.update_one({"id": employee_id}, {"$set": update_data})
-    if result.matched_count == 0:
+    # Tudo validado ANTES de escrever: um 404/400 não deixa nada meio escrito
+    # (nem o nome na conta, nem o email só numa das colecções).
+    emp = await db.employees.find_one({"id": employee_id}, {"_id": 0})
+    if not emp:
         raise HTTPException(status_code=404, detail="Colaborador não encontrado")
-    
+    # A conta de login acompanha o nome e o email da ficha.
+    na_conta = {"name": update_data["name"]} if "name" in update_data else {}
+    correcao = {}
+    if "email" in update_data:
+        email = update_data.pop("email")
+        correcao = await _correcao_do_email(emp, email)
+        if correcao["na_conta"]:
+            na_conta["email"] = email
+        if correcao["na_ficha"]:
+            update_data["email"] = email
+
+    # A conta (o login) primeiro, a ficha depois: se a escrita parar a meio, a
+    # ficha ainda mostra o email antigo, o gestor volta a mandar o novo e este
+    # mesmo pedido completa a correção (ver _correcao_do_email).
+    temporaria = None
+    if na_conta:
+        mudanca = {"$set": dict(na_conta)}
+        if correcao.get("outra_caixa"):
+            # O que foi para a caixa antiga (errada: pode ser a de um estranho)
+            # deixa de servir: o código do «Esqueci» pendente, as sessões abertas
+            # com ele (as anteriores a este momento terminam — get_current_user)...
+            mudanca["$unset"] = {campo: "" for campo in _CAMPOS_DO_RESET}
+            mudanca["$set"]["password_mudada_em"] = _agora_s()
+            if correcao["nova_temporaria"]:
+                # ... e a temporária das boas-vindas: troca-se, e a nova vai para
+                # o email novo (mais abaixo). Continua a ter de a trocar ao entrar.
+                temporaria = _senha_temporaria()
+                mudanca["$set"]["password"] = hash_password(temporaria)
+        await db.users.update_one({"id": emp["user_id"]}, mudanca)
+
+    if update_data:
+        result = await db.employees.update_one({"id": employee_id}, {"$set": update_data})
+        if result.matched_count == 0:
+            raise HTTPException(status_code=404, detail="Colaborador não encontrado")
+    if correcao.get("na_conta") or correcao.get("na_ficha"):
+        logger.info("Email de acesso do colaborador %s corrigido", employee_id)
+
     updated = await db.employees.find_one({"id": employee_id}, {"_id": 0})
+    if not updated:
+        raise HTTPException(status_code=404, detail="Colaborador não encontrado")
     company = await db.companies.find_one({"id": updated["company_id"]}, {"_id": 0})
     location = await db.locations.find_one({"id": updated["location_id"]}, {"_id": 0})
+    if temporaria:
+        await send_welcome_email(na_conta["email"], updated["name"], (company or {}).get("name") or "", temporaria)
     
     return EmployeeResponse(
         **updated,
@@ -2109,14 +2388,29 @@ async def vacation_balance_report(
 
 # ==================== WORK SCHEDULE ROUTES ====================
 
+def _dias_de_trabalho(template: WorkScheduleTemplateCreate) -> List[int]:
+    """Os dias em que a pessoa trabalha. Com `dias`, saem deles (ordenados): é isto
+    que mantém o saldo de férias, o «Em falta» do painel e o lembrete do ponto a ler
+    um `work_days` que continua a querer dizer o mesmo."""
+    if template.dias:
+        return sorted(d.dia for d in template.dias)
+    return template.work_days
+
+
+def _dias_para_gravar(template: WorkScheduleTemplateCreate) -> Optional[List[dict]]:
+    if template.dias is None:
+        return None
+    return [d.model_dump() for d in sorted(template.dias, key=lambda d: d.dia)]
+
 @api_router.post("/schedules", response_model=WorkScheduleTemplateResponse)
 async def create_schedule_template(template: WorkScheduleTemplateCreate, current_user: dict = Depends(admin_manager_required)):
     template_id = str(uuid.uuid4())
     template_doc = {
         "id": template_id,
         "name": template.name,
-        "work_days": template.work_days,
+        "work_days": _dias_de_trabalho(template),
         "start_time": template.start_time,
+        "dias": _dias_para_gravar(template),
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.work_schedule_templates.insert_one(template_doc)
@@ -2234,16 +2528,19 @@ async def get_schedule_assignments(employee_id: Optional[str] = None, current_us
 
 @api_router.put("/schedules/{template_id}", response_model=WorkScheduleTemplateResponse)
 async def update_schedule_template(template_id: str, template: WorkScheduleTemplateCreate, current_user: dict = Depends(admin_manager_required)):
-    result = await db.work_schedule_templates.update_one(
-        {"id": template_id},
-        {"$set": {"name": template.name, "work_days": template.work_days, "start_time": template.start_time}}
-    )
+    # Calculado UMA vez: o mesmo valor vai para o modelo e para a cópia das atribuições.
+    work_days = _dias_de_trabalho(template)
+    campos = {"name": template.name, "work_days": work_days, "start_time": template.start_time}
+    # A página antiga (em cache no browser) não manda `dias`; sem esta guarda, apagava-os.
+    if "dias" in template.model_fields_set:
+        campos["dias"] = _dias_para_gravar(template)
+    result = await db.work_schedule_templates.update_one({"id": template_id}, {"$set": campos})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Escala não encontrada")
     # Manter os dias coerentes nas atribuições que usam esta escala
     await db.work_schedule_assignments.update_many(
         {"template_id": template_id},
-        {"$set": {"work_days": template.work_days}}
+        {"$set": {"work_days": work_days}}
     )
     updated = await db.work_schedule_templates.find_one({"id": template_id}, {"_id": 0})
     return WorkScheduleTemplateResponse(**updated)
@@ -3553,11 +3850,12 @@ async def fin_get_team(current_user: dict = Depends(get_current_user)):
 async def fin_add_team_member(payload: FinTeamAdd, current_user: dict = Depends(get_current_user)):
     """Adiciona por email (a pessoa tem de já ter conta) e propaga às empresas do dono."""
     uid = current_user["user_id"]
-    email = (payload.email or "").strip().lower()
+    email = (payload.email or "").strip()
     role = payload.role if payload.role in FIN_ROLES else "partner"
     if "@" not in email or "." not in email.split("@")[-1]:
         raise HTTPException(status_code=400, detail="Email inválido.")
-    u = await db.users.find_one({"email": email}, {"_id": 0, "id": 1, "email": 1, "name": 1})
+    # A conta pode estar gravada com outras maiúsculas (ver _conta_pelo_email).
+    u = await _conta_pelo_email(email, {"_id": 0, "id": 1, "email": 1, "name": 1})
     if not u:
         raise HTTPException(
             status_code=404,
@@ -6658,6 +6956,11 @@ class EstoqueProdutoCreateIn(BaseModel):
     peso_unidade: Optional[str] = None
     fornecedor: Optional[str] = None
     ilimitado: Optional[bool] = None  # artigo infinito (ex.: água) — não conta no stock
+    de_compra: Optional[bool] = None  # artigo de compra (contagem + lista Makro)
+    pack_qtd: Optional[float] = None
+    pack_nome: Optional[str] = None
+    preco_pack: Optional[float] = None
+    cadencia: Optional[str] = None  # "semanal" | "bissemanal"
 
 
 class EstoqueProdutoUpdateIn(BaseModel):
@@ -6669,6 +6972,11 @@ class EstoqueProdutoUpdateIn(BaseModel):
     peso_unidade: Optional[str] = None
     fornecedor: Optional[str] = None
     ilimitado: Optional[bool] = None
+    de_compra: Optional[bool] = None
+    pack_qtd: Optional[float] = None
+    pack_nome: Optional[str] = None
+    preco_pack: Optional[float] = None
+    cadencia: Optional[str] = None
 
 
 class EstoqueMergeIn(BaseModel):
@@ -6732,6 +7040,12 @@ async def estoque_overview(current_user: dict = Depends(admin_required)):
 async def estoque_compras(marca: str = Query(...), current_user: dict = Depends(admin_required)):
     """Lista de compras consolidada por marca."""
     return await _estoque_get("/integ/compras", {"marca": marca})
+
+
+@api_router.get("/estoque/compras-makro")
+async def estoque_compras_makro(current_user: dict = Depends(admin_required)):
+    """Lista de compras Makro consolidada (todas as lojas, packs + custo)."""
+    return await _estoque_get("/integ/compras-makro", {})
 
 
 @api_router.get("/estoque/definicoes")
@@ -8611,13 +8925,18 @@ async def bolso_painel(
     # A proveniência: quando é que cada origem leu pela última vez. É o que
     # transforma "não vendemos nada" em "ninguém leu" — a pergunta que o
     # `bol_leituras` existe para responder.
-    leituras = await db.bol_leituras.find(
-        {}, {"_id": 0, "origem": 1, "terminou_em": 1, "completa": 1, "erros": 1}
-    ).sort("comecou_em", -1).to_list(60)
+    # Uma pergunta por origem, e não "as últimas 60 de todas": a faturação
+    # corre ao minuto para o dia de hoje, e 60 leituras dela empurravam as do
+    # Vendus para fora da lista — o ecrã dizia "ninguém leu" a quem leu há
+    # meia hora. Cada `find_one` vai pelo índice (origem, comecou_em).
     ultima_por_origem = {}
-    for r in leituras:
-        origem = r.get("origem")
-        if origem not in ultima_por_origem:
+    for origem in await db.bol_leituras.distinct("origem"):
+        r = await db.bol_leituras.find_one(
+            {"origem": origem},
+            {"_id": 0, "terminou_em": 1, "completa": 1, "erros": 1},
+            sort=[("comecou_em", -1)],
+        )
+        if r:
             ultima_por_origem[origem] = {
                 "origem": origem,
                 "terminou_em": r.get("terminou_em"),
@@ -8652,6 +8971,393 @@ async def bolso_painel(
         "dias_sem_vendas": bolso.dias_sem_linha(deste_ano, hoje),
         "leituras": list(ultima_por_origem.values()),
     }
+
+
+# ====================================================================
+# ===== CALENDÁRIO DAS LOJAS — onde falta gente, no telemóvel =====
+# ====================================================================
+# O cálculo é todo do módulo `calendario` (puro, testável sem Mongo); aqui ficam as
+# leituras e as guardas. Os buracos NÃO se guardam: calculam-se a cada pedido, a partir
+# do horário das lojas, da escala de cada pessoa, das ausências aprovadas e das idas
+# (`bolso_idas`) — por isso nunca ficam desactualizados.
+# Desenho: docs/superpowers/specs/2026-10-14-calendario-gestao-design.md, secção 3.
+
+_BOLSO_CAMPOS_DA_LOJA = {"_id": 0, "id": 1, "name": 1, "company_id": 1, "horario": 1, "aberta_desde": 1}
+
+
+async def _bolso_criar_indices():
+    """Idas: o índice único apanha a MESMA ida gravada duas vezes (duas gestoras no mesmo
+    segundo) — é com ele que o «tudo ou nada» do POST se compensa; o de `data` serve a
+    leitura do mês. Histórico (`bolso_historico`): `datas` serve a lista do mês e `quando`
+    a ordem, da mudança mais recente para a mais antiga. `create_index` é idempotente."""
+    await db.bolso_idas.create_index(
+        [("data", 1), ("user_id", 1), ("location_id", 1), ("inicio", 1)], unique=True)
+    await db.bolso_idas.create_index([("data", 1)])
+    await db.bolso_historico.create_index([("datas", 1)])
+    await db.bolso_historico.create_index([("quando", -1)])
+
+
+async def _bolso_dados(inicio: str, fim: str) -> dict:
+    """Tudo o que o cálculo precisa para os dias [inicio, fim] (AAAA-MM-DD). Consultas fixas e
+    sem ciclos — o `GET /calendar/leaves` faz uma consulta por ausência e é exactamente o que
+    aqui não se copia."""
+    return {
+        "lojas": await db.locations.find({}, _BOLSO_CAMPOS_DA_LOJA).to_list(1000),
+        "empregados": await db.employees.find(
+            {}, {"_id": 0, "id": 1, "name": 1, "location_id": 1, "company_id": 1}).to_list(5000),
+        "atribuicoes": await db.work_schedule_assignments.find(
+            {"start_date": {"$lte": fim}}, {"_id": 0}).to_list(20000),
+        "modelos": await db.work_schedule_templates.find(
+            {}, {"_id": 0, "id": 1, "work_days": 1, "dias": 1}).to_list(5000),
+        "ausencias": await db.leave_requests.find(
+            {"status": "aprovado", "start_date": {"$lte": fim}, "end_date": {"$gte": inicio}},
+            {"_id": 0, "employee_id": 1, "leave_type": 1, "start_date": 1, "end_date": 1, "status": 1},
+        ).to_list(5000),
+        "idas": await db.bolso_idas.find({"data": {"$gte": inicio, "$lte": fim}}, {"_id": 0}).to_list(20000),
+        "utilizadores": await db.users.find(
+            {}, {"_id": 0, "id": 1, "name": 1, "role": 1, "employee_id": 1}).to_list(5000),
+        "feriados": await db.holidays.find(
+            {}, {"_id": 0, "name": 1, "month": 1, "day": 1, "company_id": 1, "location_id": 1}).to_list(500),
+    }
+
+
+@api_router.get("/bolso/calendario")
+async def bolso_calendario(
+    ano: int = Query(..., ge=2020, le=2100),
+    mes: int = Query(..., ge=1, le=12),
+    current_user: dict = Depends(admin_manager_required),
+):
+    """O mês inteiro num pedido (forma em `calendario.resposta_do_mes`). O contabilista lê
+    (`pode_marcar: false`); só o administrador troca pessoas (`pode_trocar`)."""
+    inicio, fim = calendario.limites_do_mes(ano, mes)
+    papel = current_user.get("role")
+    return calendario.resposta_do_mes(ano, mes, await _bolso_dados(inicio, fim), current_user.get("user_id"),
+                                      papel in calendario.GESTORES, pode_trocar=papel == "admin")
+
+
+@api_router.get("/bolso/calendario/contagem")
+async def bolso_calendario_contagem(
+    ano: int = Query(..., ge=2020, le=2100),
+    current_user: dict = Depends(admin_manager_required),
+):
+    """Quantos dias cada pessoa fez no ano — as idas marcadas, futuras incluídas (é o que
+    as gestoras usam para se equilibrarem)."""
+    idas = await db.bolso_idas.find(
+        {"data": {"$gte": "%d-01-01" % ano, "$lte": "%d-12-31" % ano}},
+        {"_id": 0, "data": 1, "user_id": 1, "location_id": 1, "inicio": 1, "fim": 1, "troca_id": 1},
+    ).to_list(50000)
+    lojas = {l["id"]: l for l in await db.locations.find({}, _BOLSO_CAMPOS_DA_LOJA).to_list(1000)}
+    utilizadores = await db.users.find(
+        {"id": {"$in": sorted({i["user_id"] for i in idas})}}, {"_id": 0, "id": 1, "name": 1, "role": 1}
+    ).to_list(5000)
+    return calendario.contagem(idas, lojas, {u["id"]: u.get("name") for u in utilizadores},
+                               {u["id"]: u.get("role") for u in utilizadores})
+
+
+@api_router.get("/bolso/calendario/historico")
+async def bolso_historico(
+    ano: int = Query(..., ge=2020, le=2100),
+    mes: int = Query(..., ge=1, le=12),
+    current_user: dict = Depends(admin_manager_required),
+):
+    """As mudanças que tocam o mês, da mais recente para a mais antiga. O `$elemMatch` exige UMA
+    data dentro do mês: um `$gte`/`$lte` solto sobre o array apanhava um PUT de 30/09 para 02/11
+    em outubro."""
+    inicio, fim = calendario.limites_do_mes(ano, mes)
+    entradas = await db.bolso_historico.find(
+        {"datas": {"$elemMatch": {"$gte": inicio, "$lte": fim}}}, {"_id": 0}
+    ).sort("quando", -1).to_list(300)
+    return {"entradas": entradas}
+
+
+async def _bolso_registar(current_user: dict, acao: str, antes: List[dict], depois: List[dict]) -> None:
+    """Uma entrada do histórico (desenho, §2), com os nomes já escritos. Chama-se DEPOIS de a
+    mudança estar gravada; se falhar, a mudança fica e o erro vai só para o log."""
+    try:
+        idas = antes + depois
+        lojas = {l["id"]: l.get("name") for l in await db.locations.find(
+            {"id": {"$in": sorted({i.get("location_id") for i in idas})}}, {"_id": 0, "id": 1, "name": 1}
+        ).to_list(1000)}
+        nomes = {u["id"]: u.get("name") for u in await db.users.find(
+            {"id": {"$in": sorted({i.get("user_id") for i in idas})}}, {"_id": 0, "id": 1, "name": 1}
+        ).to_list(1000)}
+        fichas = {e["id"]: e.get("name") for e in await db.employees.find(
+            {"id": {"$in": sorted({i["no_lugar_de_emp"] for i in idas if i.get("no_lugar_de_emp")})}},
+            {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
+
+        def _retrato(i):
+            return {"data": i["data"], "loja": lojas.get(i.get("location_id")) or calendario.NOME_SEM_LOJA,
+                    "nome": nomes.get(i.get("user_id")) or calendario.NOME_SEM_CONTA,
+                    "inicio": i["inicio"], "fim": i["fim"],
+                    "no_lugar_de": calendario.quem_sai(i, fichas)}
+
+        await db.bolso_historico.insert_one({
+            "id": str(uuid.uuid4()), "quando": datetime.now(timezone.utc).isoformat(),
+            "quem_id": current_user.get("user_id"), "quem_nome": current_user.get("name"), "acao": acao,
+            "datas": sorted({i["data"] for i in idas}),
+            "antes": [_retrato(i) for i in antes], "depois": [_retrato(i) for i in depois]})
+    except Exception:  # noqa: BLE001
+        logger.exception("[bolso] não foi possível registar «%s» no histórico", acao)
+
+
+class BolsoIdasIn(BaseModel):
+    datas: List[date]
+    location_id: str
+    user_ids: List[str]
+    inicio: str
+    fim: str
+
+
+class BolsoIdaIn(BaseModel):
+    data: date
+    location_id: str
+    user_id: str
+    inicio: str
+    fim: str
+
+
+async def bolso_quem_marca(current_user: dict = Depends(admin_manager_required)):
+    """Escrever no calendário: administradores e gestores. O contabilista lê e não marca."""
+    if current_user.get("role") not in calendario.GESTORES:
+        raise HTTPException(status_code=403, detail="Só os gestores marcam idas.")
+    return current_user
+
+
+async def _bolso_validar_idas(novas: List[dict], ignorar_id: Optional[str] = None) -> None:
+    """As regras de uma ida, para todas as do pedido de uma vez: levanta 400/409 com a
+    lista dos problemas, ou não levanta nada. Não grava."""
+    lojas = {l["id"]: l for l in await db.locations.find(
+        {"id": {"$in": sorted({n["location_id"] for n in novas})}}, _BOLSO_CAMPOS_DA_LOJA).to_list(100)}
+    erros = []
+    for nova in novas:
+        erro = calendario.validar_ida(
+            date.fromisoformat(nova["data"]), lojas.get(nova["location_id"]), nova["inicio"], nova["fim"])
+        if erro and erro not in erros:
+            erros.append(erro)
+    if erros:
+        raise HTTPException(status_code=400, detail="\n".join(erros))
+
+    ids = sorted({n["user_id"] for n in novas})
+    pessoas = {u["id"]: u for u in await db.users.find(
+        {"id": {"$in": ids}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "employee_id": 1}).to_list(100)}
+    if any((pessoas.get(i) or {}).get("role") not in calendario.ESCALAVEIS for i in ids):
+        raise HTTPException(
+            status_code=400, detail="Só administradores, gestores e colaboradores podem ser escalados.")
+
+    datas = sorted({n["data"] for n in novas})
+    fichas = [u["employee_id"] for u in pessoas.values() if u.get("role") == "colaborador" and u.get("employee_id")]
+    if fichas:
+        ausencias = await db.leave_requests.find(
+            {"employee_id": {"$in": fichas}, "status": "aprovado",
+             "start_date": {"$lte": datas[-1]}, "end_date": {"$gte": datas[0]}},
+            {"_id": 0, "employee_id": 1, "leave_type": 1, "start_date": 1, "end_date": 1, "status": 1},
+        ).to_list(1000)
+        impedidas = calendario.ausencias_que_impedem(novas, pessoas, ausencias)
+        if impedidas:
+            raise HTTPException(status_code=409, detail="\n".join(impedidas + ["Escolha outra pessoa ou outro dia."]))
+
+    # A sobreposição verifica-se com UMA consulta e compara-se em memória.
+    existentes = await db.bolso_idas.find({"user_id": {"$in": ids}, "data": {"$in": datas}}, {"_id": 0}).to_list(1000)
+    pares = calendario.choques(novas, existentes, ignorar_id)
+    if pares:
+        nomes = {l["id"]: l.get("name") for l in await db.locations.find(
+            {"id": {"$in": sorted({outra["location_id"] for _, outra in pares})}},
+            {"_id": 0, "id": 1, "name": 1}).to_list(100)}
+        linhas = []
+        for nova, outra in pares:
+            linha = calendario.mensagem_de_choque(nova, outra, pessoas, nomes)
+            if linha not in linhas:
+                linhas.append(linha)
+        raise HTTPException(status_code=409, detail="\n".join(linhas + ["Mude as horas ou apague primeiro a outra ida."]))
+
+
+@api_router.post("/bolso/calendario/idas")
+async def bolso_criar_idas(corpo: BolsoIdasIn, current_user: dict = Depends(bolso_quem_marca)):
+    """Uma ida por data e por pessoa — tudo ou nada."""
+    datas = [d.isoformat() for d in corpo.datas]
+    erro = calendario.validar_pedido(datas, corpo.user_ids)
+    if erro:
+        raise HTTPException(status_code=400, detail=erro)
+    agora = datetime.now(timezone.utc).isoformat()
+    novas = [
+        {"id": str(uuid.uuid4()), "data": d, "location_id": corpo.location_id, "user_id": u,
+         "inicio": corpo.inicio, "fim": corpo.fim,
+         "criado_por": current_user.get("user_id"), "criado_em": agora,
+         "alterado_por": None, "alterado_em": None}
+        for d in sorted(datas) for u in corpo.user_ids
+    ]
+    await _bolso_validar_idas(novas)
+    gravadas = await _bolso_gravar(novas)
+    await _bolso_registar(current_user, "marcou", [], novas)
+    return {"criadas": len(gravadas), "ids": gravadas}
+
+
+async def _bolso_gravar(novas: List[dict]) -> List[str]:
+    """Grava as idas já validadas, tudo ou nada; devolve os ids gravados."""
+    gravadas = []
+    try:
+        for nova in novas:
+            await db.bolso_idas.insert_one(dict(nova))  # cópia: o insert_one mete o _id no dicionário
+            gravadas.append(nova["id"])
+    except Exception as erro:
+        # Tudo ou nada SEM transacções (o Atlas tem, o mongod dos testes não): com QUALQUER
+        # falha (o índice único, a rede) apaga-se o que ESTE pedido já gravou, e só depois se
+        # decide o que dizer.
+        # ponytail: entre verificar e gravar fica uma janela para idas sobrepostas mas não
+        # iguais, marcadas por duas gestoras no mesmo segundo — o índice único só apanha a
+        # igual. O mesmo para duas admins a trocar a MESMA pessoa no mesmo segundo: nenhum
+        # índice cobre «quem sai», e passam as duas. Aceite no desenho; uma transacção
+        # fecha-a se algum dia acontecer.
+        # Pelos ids de TODAS as idas do pedido, não só as que voltaram bem: um insert pode gravar
+        # e a resposta perder-se (a lição do Vendus 503). Os ids são uuid4 novos deste pedido, por
+        # isso não apagam nada de outro; o duplicado choca no índice, não no id.
+        await db.bolso_idas.delete_many({"id": {"$in": [n["id"] for n in novas]}})
+        if isinstance(erro, DuplicateKeyError):
+            raise HTTPException(
+                status_code=409,
+                detail="Alguém marcou uma destas idas ao mesmo tempo. Nada foi gravado — volte a abrir o dia.")
+        raise
+    return gravadas
+
+
+_BOLSO_IDA_NAO_EXISTE = "Esta ida já não existe — volte a abrir o dia."
+
+
+async def _bolso_ida_que_nao_e_troca(ida_id: str) -> dict:
+    """A ida, para mudar ou apagar: 404 se já não existe, 409 se é de uma troca (desfaz-se
+    inteira, nunca a meio — desenho das trocas, «Mudar e desfazer»)."""
+    ida = await db.bolso_idas.find_one({"id": ida_id}, {"_id": 0})
+    if not ida:
+        raise HTTPException(status_code=404, detail=_BOLSO_IDA_NAO_EXISTE)
+    if ida.get("troca_id"):
+        raise HTTPException(status_code=409, detail="Isto é uma troca: desfaça-a e faça outra.")
+    return ida
+
+
+@api_router.put("/bolso/calendario/idas/{ida_id}")
+async def bolso_mudar_ida(ida_id: str, corpo: BolsoIdaIn, current_user: dict = Depends(bolso_quem_marca)):
+    """Muda dia, loja, pessoa ou horas de UMA ida; 409 se chocar (consigo própria não choca)."""
+    actual = await _bolso_ida_que_nao_e_troca(ida_id)
+    mudancas = {"data": corpo.data.isoformat(), "location_id": corpo.location_id,
+                "user_id": corpo.user_id, "inicio": corpo.inicio, "fim": corpo.fim}
+    await _bolso_validar_idas([dict(actual, **mudancas)], ignorar_id=ida_id)
+    mudou = any(actual.get(k) != v for k, v in mudancas.items())
+    mudancas.update(alterado_por=current_user.get("user_id"), alterado_em=datetime.now(timezone.utc).isoformat())
+    try:
+        resultado = await db.bolso_idas.update_one({"id": ida_id}, {"$set": mudancas})
+    except DuplicateKeyError:
+        raise HTTPException(
+            status_code=409, detail="Alguém marcou esta mesma ida ao mesmo tempo — volte a abrir o dia.")
+    if resultado.matched_count == 0:  # apagada entre a leitura e aqui: nada mudou, nada se regista
+        raise HTTPException(status_code=404, detail=_BOLSO_IDA_NAO_EXISTE)
+    if mudou:
+        await _bolso_registar(current_user, "alterou", [actual], [dict(actual, **mudancas)])
+    return dict(actual, **mudancas)
+
+
+@api_router.delete("/bolso/calendario/idas/{ida_id}")
+async def bolso_apagar_ida(ida_id: str, current_user: dict = Depends(bolso_quem_marca)):
+    ida = await _bolso_ida_que_nao_e_troca(ida_id)
+    resultado = await db.bolso_idas.delete_one({"id": ida_id})
+    if resultado.deleted_count == 0:
+        raise HTTPException(status_code=404, detail=_BOLSO_IDA_NAO_EXISTE)
+    await _bolso_registar(current_user, "apagou", [ida], [])
+    return {"apagada": ida_id}
+
+
+# --- As trocas de pessoas (desenho 2026-10-20-calendario-trocas-historico-design.md, §1) -----
+# Uma troca é uma ida com `troca_id` (comum às idas da mesma troca) e `no_lugar_de_emp` (a
+# ficha de quem sai); o cálculo tira à escala de quem sai as horas da troca. As recusas que não
+# dependem da base são puras (`calendario.recusa_da_troca`, `turnos_da_troca_entre_si`); as de
+# quem entra (horas, papel, ausência, choque) são as das idas.
+
+
+class BolsoTrocaIn(BaseModel):
+    data: date
+    sai: str
+    entra: str
+    inicio: str
+    fim: str
+
+
+class BolsoTrocaEntreSiIn(BaseModel):
+    data: date
+    uma: str
+    outra: str
+
+
+async def bolso_quem_troca(current_user: dict = Depends(admin_manager_required)):
+    """Trocar pessoas e desfazer trocas: só administradores (decisão do dono)."""
+    if current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Só os administradores trocam pessoas.")
+    return current_user
+
+
+async def _bolso_fichas(user_ids: List[str]) -> List[str]:
+    """A ficha (`employee_id`) de cada conta, pela ordem; 400 se alguma não tem (quem está na
+    escala sem conta não se troca — desenho, §4)."""
+    contas = {u["id"]: u for u in await db.users.find(
+        {"id": {"$in": user_ids}}, {"_id": 0, "id": 1, "employee_id": 1}).to_list(10)}
+    fichas = [(contas.get(u) or {}).get("employee_id") for u in user_ids]
+    if not all(fichas):
+        raise HTTPException(status_code=400, detail=calendario.ESCOLHA_OUTRA)
+    return fichas
+
+
+def _bolso_troca(novas: List[dict], troca_id: str, current_user: dict) -> List[dict]:
+    agora = datetime.now(timezone.utc).isoformat()
+    return [dict(n, id=str(uuid.uuid4()), troca_id=troca_id, criado_por=current_user.get("user_id"),
+                 criado_em=agora, alterado_por=None, alterado_em=None) for n in novas]
+
+
+@api_router.post("/bolso/calendario/trocas")
+async def bolso_trocar(corpo: BolsoTrocaIn, current_user: dict = Depends(bolso_quem_troca)):
+    """Quem entra vai no lugar de quem sai, na loja da escala dele, dentro das horas dele."""
+    [sai_emp] = await _bolso_fichas([corpo.sai])
+    iso = corpo.data.isoformat()
+    dados = await _bolso_dados(iso, iso)
+    sai_nome = next((e.get("name") for e in dados["empregados"] if e["id"] == sai_emp), None)
+    recusa = calendario.recusa_da_troca(
+        corpo.data, dados, sai_emp, sai_nome, corpo.entra, corpo.inicio, corpo.fim, dados["idas"])
+    if recusa:
+        raise HTTPException(status_code=recusa[0], detail=recusa[1])
+    loja_id, _ = calendario.escala_de(corpo.data, dados, sai_emp)
+    troca_id = str(uuid.uuid4())
+    novas = _bolso_troca([{"data": iso, "location_id": loja_id, "user_id": corpo.entra, "inicio": corpo.inicio,
+                           "fim": corpo.fim, "no_lugar_de_emp": sai_emp}], troca_id, current_user)
+    await _bolso_validar_idas(novas)
+    ids = await _bolso_gravar(novas)
+    await _bolso_registar(current_user, "trocou", [], novas)
+    return {"troca_id": troca_id, "ids": ids}
+
+
+@api_router.post("/bolso/calendario/trocas/entre-si")
+async def bolso_trocar_entre_si(corpo: BolsoTrocaEntreSiIn, current_user: dict = Depends(bolso_quem_troca)):
+    """Duas pessoas da escala trocam de loja e de horas (turnos inteiros) — tudo ou nada."""
+    if corpo.uma == corpo.outra:
+        raise HTTPException(status_code=400, detail=calendario.ESCOLHA_OUTRA)
+    emp_a, emp_b = await _bolso_fichas([corpo.uma, corpo.outra])
+    iso = corpo.data.isoformat()
+    turnos = calendario.turnos_da_troca_entre_si(corpo.data, await _bolso_dados(iso, iso), emp_a, emp_b)
+    if isinstance(turnos[0], int):
+        raise HTTPException(status_code=turnos[0], detail=turnos[1])
+    troca_id = str(uuid.uuid4())
+    novas = _bolso_troca(turnos, troca_id, current_user)
+    await _bolso_validar_idas(novas)
+    ids = await _bolso_gravar(novas)
+    await _bolso_registar(current_user, "trocou entre si", [], novas)
+    return {"troca_id": troca_id, "ids": ids}
+
+
+@api_router.delete("/bolso/calendario/trocas/{troca_id}")
+async def bolso_desfazer_troca(troca_id: str, current_user: dict = Depends(bolso_quem_troca)):
+    """Apaga TODAS as idas da troca: a troca entre si nunca fica a meio."""
+    idas = await db.bolso_idas.find({"troca_id": troca_id}, {"_id": 0}).to_list(10)
+    resultado = await db.bolso_idas.delete_many({"troca_id": troca_id})
+    if resultado.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Esta troca já não existe — volte a abrir o dia.")
+    await _bolso_registar(current_user, "desfez a troca", idas, [])
+    return {"desfeita": troca_id, "apagadas": resultado.deleted_count}
 
 
 @api_router.post("/fin/cron/faturacao")
@@ -9690,6 +10396,10 @@ app.include_router(faturacao_router)
 from plataformas import router as plataformas_router
 app.include_router(plataformas_router)
 
+# CRM Purple House: mapa das lojas da equipa comercial, só para membros (pacote crm/).
+from crm import router as crm_router
+app.include_router(crm_router)
+
 # Include the router in the main app
 app.include_router(api_router)
 
@@ -9721,6 +10431,9 @@ async def startup_event():
     from faturacao import arrancar as faturacao_arrancar
     await faturacao_arrancar()
 
+    from crm import arrancar as crm_arrancar
+    await crm_arrancar()
+
     # Índices do Financeiro. Não havia UM ÚNICO `create_index` no backend, e
     # todas as leituras do painel varrem `fin_sales` pelos mesmos campos:
     # empresa e intervalo de datas. `create_index` é idempotente — não faz
@@ -9739,6 +10452,13 @@ async def startup_event():
         await db.fin_movements.create_index([("invoice_id", 1)])
     except Exception:  # noqa: BLE001
         logger.warning("[fin] não foi possível criar os índices de fin_sales/bol_leituras")
+
+    # O índice único das idas é o que torna o «tudo ou nada» do calendário possível sem
+    # transacções. À parte do de cima: uma falha num não pode deixar o outro por criar.
+    try:
+        await _bolso_criar_indices()
+    except Exception:  # noqa: BLE001
+        logger.warning("[bolso] não foi possível criar os índices de bolso_idas/bolso_historico")
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
