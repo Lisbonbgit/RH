@@ -18,6 +18,10 @@
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
+	<!-- As cópias antigas ficam só na nuvem do OneDrive. Sem isto o launchd não as
+	     descarrega e o rsync morre com «Resource deadlock avoided» (21/11–25/12). -->
+	<key>MaterializeDatalessFiles</key>
+	<true/>
 	<key>StandardOutPath</key>
 	<string>/Users/matheus.moraes/Library/Logs/copias-servidor.log</string>
 	<key>StandardErrorPath</key>
