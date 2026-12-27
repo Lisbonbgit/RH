@@ -9,8 +9,15 @@
 set -euo pipefail
 S=root@187.124.4.163
 D="$HOME/Library/CloudStorage/OneDrive-Pessoal/Backups-servidor"
-SSH="ssh -o BatchMode=yes -o ConnectTimeout=20"
+# ServerAlive: se o Mac adormecer a meio, a ligação morta cai em 2 min em vez de
+# pendurar o rsync para sempre (01/11: 2 h parado e o launchd não volta a lançar).
+SSH="ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=4"
 mkdir -p "$D/bases" "$D/imagens"
+
+# O launchd corre isto logo ao acordar o Mac, muitas vezes antes de haver rede
+# (29–31/10: três dias de «Network is unreachable» e nenhuma cópia). Espera-se até
+# 10 minutos pelo servidor; se não aparecer, o erro do rsync fica no log como antes.
+for _ in $(seq 30); do $SSH "$S" true 2>/dev/null && break; sleep 20; done
 
 rsync -a -e "$SSH" --include='mongo-*.archive.gz' --include='segredos-*.p7m' \
   --include='crontab.txt' --exclude='*' "$S:/root/backups-mongo/" "$D/bases/"
@@ -31,4 +38,4 @@ find "$D/bases" -type f \( -name 'mongo-*' -o -name 'comanda-*' -o -name 'segred
 
 # O vigia do servidor lê esta data: mais de 3 dias sem cópia para fora = aviso.
 $SSH "$S" 'date -u +%FT%TZ > /root/backups-mongo/.ultima-copia-fora'
-echo "$(date -u +%FT%TZ) OK $(du -sh "$D" | cut -f1)"
+echo "$(date -u +%FT%TZ) OK"
